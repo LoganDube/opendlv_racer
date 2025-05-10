@@ -84,6 +84,8 @@ int32_t main(int32_t argc, char **argv)
       // opendlv::proxy::DistanceReading.
       od4.dataTrigger(opendlv::proxy::DistanceReading::ID(), onDistance);
 
+	    int window_width = 480;
+	    int window_height = 360;
       // Endless loop; end the program by pressing Ctrl-C.
       while (od4.isRunning()) {
         cv::Mat img;
@@ -112,8 +114,6 @@ int32_t main(int32_t argc, char **argv)
         // Draw a red rectangle
         // cv::rectangle(
         //    img, cv::Point(50, 50), cv::Point(100, 100), cv::Scalar(0, 0, 255));
-	int window_width = 480;
-	int window_height = 360;
 
         cv::Mat hsvBlue;
         cv::cvtColor(img, hsvBlue, cv::COLOR_BGR2HSV);
@@ -123,7 +123,7 @@ int32_t main(int32_t argc, char **argv)
         cv::inRange(hsvBlue, hsvBlueLow, hsvBlueHigh, blueCones);
         //cv::imshow("Blue cones", blueCones);
 	
-	cv::Mat hsvYellow;
+	      cv::Mat hsvYellow;
         cv::cvtColor(img, hsvYellow, cv::COLOR_BGR2HSV);
         cv::Scalar hsvYellowLow(20, 100, 100);
         cv::Scalar hsvYellowHigh(30, 255, 255);
@@ -132,8 +132,8 @@ int32_t main(int32_t argc, char **argv)
         //cv::imshow("Yellow cones", yellowCones);
 	
 	
-	cv::Mat combinedCones;
-	cv::bitwise_or(yellowCones, blueCones, combinedCones);
+	      cv::Mat combinedCones;
+	      cv::bitwise_or(yellowCones, blueCones, combinedCones);
         cv::namedWindow("Combined Cones", cv::WINDOW_NORMAL);
         cv::resizeWindow("Combined Cones", window_width, window_height);
         cv::imshow("Combined Cones", combinedCones);
@@ -141,6 +141,8 @@ int32_t main(int32_t argc, char **argv)
         // Display image.      
   
         if (verbose) {
+          cv::namedWindow(sharedMemory -> name().c_str(), cv::WINDOW_NORMAL);
+          cv::resizeWindow(sharedMemory -> name().c_str(), window_width, window_height);
           cv::imshow(sharedMemory->name().c_str(), img);
           cv::waitKey(1);
         }
