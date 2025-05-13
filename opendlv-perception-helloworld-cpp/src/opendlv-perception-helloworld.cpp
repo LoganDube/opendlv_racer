@@ -106,37 +106,62 @@ int32_t main(int32_t argc, char **argv)
         }
         sharedMemory->unlock();
 
-        // TODO: Do something with the frame.
-
-        // Invert colors
-       // cv::bitwise_not(img, img);
-
-        // Draw a red rectangle
-        // cv::rectangle(
-        //    img, cv::Point(50, 50), cv::Point(100, 100), cv::Scalar(0, 0, 255));
-
+        
         cv::Mat hsvBlue;
         cv::cvtColor(img, hsvBlue, cv::COLOR_BGR2HSV);
-        cv::Scalar hsvBlueLow(120, 50, 50);
-        cv::Scalar hsvBlueHigh(130, 255, 255);
+        cv::Scalar hsvBlueLow(0, 0, 0);
+        cv::Scalar hsvBlueHigh(180, 255, 100);  // adjusted range
         cv::Mat blueCones;
         cv::inRange(hsvBlue, hsvBlueLow, hsvBlueHigh, blueCones);
-        //cv::imshow("Blue cones", blueCones);
-	
-	      cv::Mat hsvYellow;
+
+        cv::namedWindow("Blue Cones", cv::WINDOW_NORMAL);
+        cv::resizeWindow("Blue Cones", window_width, window_height);
+        cv::imshow("Blue Cones", blueCones);
+
+        cv::Mat hsvYellow;
         cv::cvtColor(img, hsvYellow, cv::COLOR_BGR2HSV);
-        cv::Scalar hsvYellowLow(20, 100, 100);
-        cv::Scalar hsvYellowHigh(30, 255, 255);
+        cv::Scalar hsvYellowLow(13, 150, 62);  // adjusted range
+        cv::Scalar hsvYellowHigh(40, 218, 191);
         cv::Mat yellowCones;
         cv::inRange(hsvYellow, hsvYellowLow, hsvYellowHigh, yellowCones);
-        //cv::imshow("Yellow cones", yellowCones);
+
+
+        // Combine both
+        cv::Mat combinedCones;
+        cv::bitwise_or(yellowCones, blueCones, combinedCones);
+
+        // Contour detection
+        std::vector<std::vector<cv::Point>> contours;
+        cv::findContours(combinedCones, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+
+        for (const auto &contour : contours) {
+            double area = cv::contourArea(contour);
+            if (area < 200.0 || area > 5000.0) continue;  // size filter
+
+            cv::Rect boundingBox = cv::boundingRect(contour);
+            float aspectRatio = static_cast<float>(boundingBox.height) / boundingBox.width;
+
+            if (aspectRatio > 1.3 && aspectRatio < 1.7) { // shape filter (tall-ish cone)
+                cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, cv::Scalar(0, 255, 0), 2);
+
+                // Prepare the text to display
+                std::ostringstream text;
+                text << "Size: " << area << ", AR: " << aspectRatio;
+
+                // Calculate the position for the text (top-left corner of the bounding box)
+                cv::Point textPosition(boundingBox.x, boundingBox.y - 10);
+
+                // Put the text on the image
+                cv::putText(img, text.str(), textPosition, cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
+            }
+        }
 	
-	
-	      cv::Mat combinedCones;
-	      cv::bitwise_or(yellowCones, blueCones, combinedCones);
+
         cv::namedWindow("Combined Cones", cv::WINDOW_NORMAL);
         cv::resizeWindow("Combined Cones", window_width, window_height);
         cv::imshow("Combined Cones", combinedCones);
+
+
 	
         // Display image.      
   
