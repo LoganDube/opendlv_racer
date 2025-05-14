@@ -1,2 +1,4 @@
 CMakeCache.txt
 *.DS_Store
+./venv
+*.avi
