@@ -10,6 +10,9 @@
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 
+#include <opencv2/videoio.hpp> // for VideoWriter
+
+
 #include "cluon-complete.hpp"
 #include "opendlv-message-standard.hpp"
 
@@ -17,6 +20,7 @@ int32_t main(int32_t argc, char **argv)
 {
   int32_t retCode{1};
   auto cmd = cluon::getCommandlineArguments(argc, argv);
+  bool record{false};
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
       (0 == cmd.count("width")) || (0 == cmd.count("height"))) {
     std::cout << argv[0]
@@ -25,12 +29,13 @@ int32_t main(int32_t argc, char **argv)
     std::cout << "Usage:   " << argv[0] << " "
               << "--cid=<OD4 session> --name=<name of shared memory area> "
                  "--width=<width of the video> --height=<height of the video> "
-                 "[--verbose]"
+                 "[--verbose] [--record]"
               << std::endl;
     std::cout << "Example: " << argv[0] << " "
-              << "--cid=112 --name=img.argb --width=640 --height=480 --verbose"
+              << "--cid=112 --name=img.argb --width=640 --height=480 --verbose --record"
               << std::endl;
   } else {
+    record = (cmd.count("record") != 0);
     std::string const name{cmd["name"]};
     uint32_t const width{static_cast<uint32_t>(std::stoi(cmd["width"]))};
     uint32_t const height{static_cast<uint32_t>(std::stoi(cmd["height"]))};
@@ -84,6 +89,17 @@ int32_t main(int32_t argc, char **argv)
       // opendlv::proxy::DistanceReading.
       od4.dataTrigger(opendlv::proxy::DistanceReading::ID(), onDistance);
 
+      cv::VideoWriter videoWriter;
+      std::string outputFilename = "recording.avi";
+      int codec = cv::VideoWriter::fourcc('M', 'J', 'P', 'G'); // or 'X', 'V', 'I', 'D'
+      double fps = 30.0;
+
+      videoWriter.open(outputFilename, codec, fps, cv::Size(width, height), true);
+      if (!videoWriter.isOpened()) {
+          std::cerr << "Could not open the output video file for write." << std::endl;
+          return 1;
+      }
+
 	    int window_width = 480;
 	    int window_height = 360;
       // Endless loop; end the program by pressing Ctrl-C.
@@ -104,9 +120,12 @@ int32_t main(int32_t argc, char **argv)
           cv::Mat wrapped(height, width, CV_8UC3, sharedMemory->data());
           img = wrapped.clone();
         }
-        sharedMemory->unlock();
 
-        
+        sharedMemory->unlock();
+        if (record) {
+          videoWriter.write(img);
+        }
+
         cv::Mat hsvBlue;
         cv::cvtColor(img, hsvBlue, cv::COLOR_BGR2HSV);
         cv::Scalar hsvBlueLow(0, 0, 0);
