@@ -113,6 +113,9 @@ int32_t main(int32_t argc, char **argv)
 
 	    int window_width = 480;
 	    int window_height = 360;
+      bool isTriangle = false;
+      bool correctArea = false;
+      bool correctAspectRatio = false;
       // Endless loop; end the program by pressing Ctrl-C.
       while (od4.isRunning()) {
         cv::Mat img;
@@ -140,7 +143,7 @@ int32_t main(int32_t argc, char **argv)
         cv::Mat hsvBlue;
         cv::cvtColor(img, hsvBlue, cv::COLOR_BGR2HSV);
         cv::Scalar hsvBlueLow(0, 0, 0);
-        cv::Scalar hsvBlueHigh(180, 255, 100);  // adjusted range
+        cv::Scalar hsvBlueHigh(180, 232, 100);  // adjusted range
         cv::Mat blueCones;
         cv::inRange(hsvBlue, hsvBlueLow, hsvBlueHigh, blueCones);
 
@@ -160,31 +163,106 @@ int32_t main(int32_t argc, char **argv)
         cv::Mat combinedCones;
         cv::bitwise_or(yellowCones, blueCones, combinedCones);
 
-        // Contour detection
         std::vector<std::vector<cv::Point>> contours;
         cv::findContours(combinedCones, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+        
+        std::vector<cv::Point> approx;
+        double area;
+        float aspectRatio;
+        cv::Rect boundingBox;
+
+        cv::Point2f aimPoint(0,0); // Center of the image
+        int validContours = 0;
 
         for (const auto &contour : contours) {
-            double area = cv::contourArea(contour);
-            if (area < 200.0 || area > 5000.0) continue;  // size filter
+            // Check if shape is a triangle
+            double epsilon = 0.04 * cv::arcLength(contour, true);  // Adjust epsilon if needed
+            cv::approxPolyDP(contour, approx, epsilon, true);
 
-            cv::Rect boundingBox = cv::boundingRect(contour);
-            float aspectRatio = static_cast<float>(boundingBox.height) / boundingBox.width;
-
-            if (aspectRatio > 1.3 && aspectRatio < 1.7) { // shape filter (tall-ish cone)
-                cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, cv::Scalar(0, 255, 0), 2);
-
-                // Prepare the text to display
-                std::ostringstream text;
-                text << "Size: " << area << ", AR: " << aspectRatio;
-
-                // Calculate the position for the text (top-left corner of the bounding box)
-                cv::Point textPosition(boundingBox.x, boundingBox.y - 10);
-
-                // Put the text on the image
-                cv::putText(img, text.str(), textPosition, cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
+            // Check if it's a triangle
+            if (approx.size() == 3) {
+                isTriangle = true;
+            } else {
+                isTriangle = false;
             }
-        }
+
+
+
+            area = cv::contourArea(contour);
+            if (area < 50.0) continue; 
+            if (area < 200.0 || area > 5000.0) {
+                correctArea = false;
+            } else {
+                correctArea = true;
+            }
+
+            boundingBox = cv::boundingRect(contour);
+            if (boundingBox.y <  window_height/2) continue; // filter out cones above the center of the image
+            aspectRatio = static_cast<float>(boundingBox.height) / boundingBox.width;
+
+            if (aspectRatio > 1.3 && aspectRatio < 2.3) { // shape filter (tall-ish cone)
+                correctAspectRatio = true;
+            } else {
+                correctAspectRatio = false;
+            }
+
+            cv::Scalar color;
+
+            // Assign color based on which conditions fail
+            if (correctArea && correctAspectRatio) {
+                color = cv::Scalar(0, 255, 0); // Green: all conditions met
+            } else if (!isTriangle) {
+                color = cv::Scalar(255, 0, 0); // Blue: not a triangle
+            } else if (!correctArea) {
+                color = cv::Scalar(0, 255, 255); // Yellow: area too small or too large
+            } else if (!correctAspectRatio) {
+                color = cv::Scalar(255, 0, 255); // Purple: bad aspect ratio
+            }
+
+            // Draw contour with selected color
+            // cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, color, 2);
+
+            if (correctArea && correctAspectRatio) {
+              cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, cv::Scalar(0,255,0), 2);
+            
+
+              // Prepare the text to display
+              std::ostringstream text;
+              text << "sites: " << approx.size() << ", ";
+              text << "isTriangle: " << (isTriangle ? "Yes" : "No") << ", ";
+              text << "Area: " << area << ", ";
+              text << "Aspect Ratio: " << aspectRatio << ", ";
+              
+
+              // Calculate the position for the text (top-left corner of the bounding box)
+              cv::Point textPosition(boundingBox.x, boundingBox.y - 10);
+
+              // Put the text on the image
+              cv::putText(img, text.str(), textPosition, cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
+
+              // Aim point model
+
+              aimPoint.x += boundingBox.x;
+              aimPoint.y += boundingBox.y;
+              validContours++;
+              }
+          }
+          // Calculate the average aim point
+          if (validContours > 0) {
+              aimPoint.x /= validContours;
+              aimPoint.y /= validContours;
+
+              // Draw the aim point on the image
+              cv::circle(img, aimPoint, 5, cv::Scalar(0, 0, 255), -1); // Red circle for aim point
+              cv::putText(img, "Aim Point", aimPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
+          }
+
+
+
+
+
+        
+
 
         if (record) {
           videoWriter2.write(img);
