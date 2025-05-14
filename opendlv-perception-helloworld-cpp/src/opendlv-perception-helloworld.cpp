@@ -100,6 +100,17 @@ int32_t main(int32_t argc, char **argv)
           return 1;
       }
 
+      cv::VideoWriter videoWriter2;
+      std::string outputFilename2 = "recording2.avi";
+
+      videoWriter2.open(outputFilename2, codec, fps, cv::Size(width, height), true);
+      if (!videoWriter2.isOpened()) {
+          std::cerr << "Could not open the output video file for write." << std::endl;
+          return 1;
+      }
+
+      
+
 	    int window_width = 480;
 	    int window_height = 360;
       // Endless loop; end the program by pressing Ctrl-C.
@@ -173,6 +184,10 @@ int32_t main(int32_t argc, char **argv)
                 // Put the text on the image
                 cv::putText(img, text.str(), textPosition, cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
             }
+        }
+
+        if (record) {
+          videoWriter2.write(img);
         }
 	
 
