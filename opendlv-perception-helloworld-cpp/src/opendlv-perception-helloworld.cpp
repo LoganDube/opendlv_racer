@@ -118,9 +118,14 @@ int32_t main(int32_t argc, char **argv)
 
       int window_width = 480;
       int window_height = 360;
+
+      
+
+
       bool isTriangle = false;
       bool correctArea = false;
       bool correctAspectRatio = false;
+      // print window height
       // Endless loop; end the program by pressing Ctrl-C.
       while (od4.isRunning())
       {
@@ -209,8 +214,10 @@ int32_t main(int32_t argc, char **argv)
           }
 
           boundingBox = cv::boundingRect(contour);
-          if (boundingBox.y < window_height / 2)
-            continue; // filter out cones above the center of the image
+          if (static_cast<unsigned int>(boundingBox.y) < height / 2)
+          {
+            continue;
+          }
           aspectRatio = static_cast<float>(boundingBox.height) / boundingBox.width;
 
           if (aspectRatio > 1.3 && aspectRatio < 2.3)
@@ -251,6 +258,8 @@ int32_t main(int32_t argc, char **argv)
 
             // Prepare the text to display
             std::ostringstream text;
+            text << "x: " << boundingBox.x << ", ";
+            text << "y: " << boundingBox.y << ", ";
             text << "sites: " << approx.size() << ", ";
             text << "isTriangle: " << (isTriangle ? "Yes" : "No") << ", ";
             text << "Area: " << area << ", ";
