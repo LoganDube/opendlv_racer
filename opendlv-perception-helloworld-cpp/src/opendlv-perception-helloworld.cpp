@@ -38,8 +38,11 @@ cv::Point2f getClosestContourCenter(const std::vector<std::vector<cv::Point>> &c
   return closestCenter;
 }
 
-void filterContours(const std::vector<std::vector<cv::Point>>& contours, cv::Mat& img)
+cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, cv::Mat &img)
 {
+  int closestY = 0;
+  cv::Point2f closestCenter(-1, -1);
+
   bool correctArea = false;
   bool correctAspectRatio = false;
   double area;
@@ -94,6 +97,13 @@ void filterContours(const std::vector<std::vector<cv::Point>>& contours, cv::Mat
 
     if (correctArea && correctAspectRatio)
     {
+      if (boundingBox.y > closestY)
+      {
+        closestY = boundingBox.y;
+        closestCenter = cv::Point2f(boundingBox.x + boundingBox.width / 2.0f,
+                                    boundingBox.y + boundingBox.height / 2.0f);
+      }
+
       cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, cv::Scalar(0, 255, 0), 2);
 
       // Prepare the text to display
@@ -109,7 +119,9 @@ void filterContours(const std::vector<std::vector<cv::Point>>& contours, cv::Mat
       // Put the text on the image
       cv::putText(img, text.str(), textPosition, cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
     }
+    
   }
+  return closestCenter;
 }
 
 int32_t main(int32_t argc, char **argv)
@@ -206,7 +218,7 @@ int32_t main(int32_t argc, char **argv)
       cv::VideoWriter videoWriter2;
       std::string outputFilename2 = "recording2.avi";
 
-      videoWriter2.open(outputFilename2, codec, fps, cv::Size(width, height/2), true);
+      videoWriter2.open(outputFilename2, codec, fps, cv::Size(width, height / 2), true);
       if (!videoWriter2.isOpened())
       {
         std::cerr << "Could not open the output video file for write." << std::endl;
@@ -237,7 +249,7 @@ int32_t main(int32_t argc, char **argv)
           cv::Mat wrapped(height, width, CV_8UC3, sharedMemory->data());
           img = wrapped.clone();
           // For processing and display, use only the lower half
-          imgLowerHalf = img(cv::Rect(0, height/2, width, height/2)).clone();
+          imgLowerHalf = img(cv::Rect(0, height / 2, width, height / 2)).clone();
         }
 
         sharedMemory->unlock();
@@ -268,17 +280,13 @@ int32_t main(int32_t argc, char **argv)
         cv::resizeWindow("Yellow Cones", window_width, window_height);
         cv::imshow("Yellow Cones", yellowCones);
 
-
         std::vector<std::vector<cv::Point>> yellowContours;
         cv::findContours(yellowCones, yellowContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
         std::vector<std::vector<cv::Point>> blueContours;
         cv::findContours(blueCones, blueContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
-        cv::Point2f blueCenter = getClosestContourCenter(blueContours);
-        cv::Point2f yellowCenter = getClosestContourCenter(yellowContours);
-
-        filterContours(yellowContours, imgLowerHalf);
-        filterContours(blueContours, imgLowerHalf);
+        cv::Point2f blueCenter = filterContours(blueContours, imgLowerHalf);
+        cv::Point2f yellowCenter = filterContours(yellowContours, imgLowerHalf);
 
         // Calculate the average aim point based on blueCenter and yellowCenter
         cv::Point2f aimPoint((blueCenter.x + yellowCenter.x) / 2, (blueCenter.y + yellowCenter.y) / 2);
@@ -288,9 +296,8 @@ int32_t main(int32_t argc, char **argv)
 
         if (record)
         {
-            videoWriter2.write(imgLowerHalf);
+          videoWriter2.write(imgLowerHalf);
         }
-
 
         // Display image.
 
