@@ -14,7 +14,7 @@
 
 #include "cluon-complete.hpp"
 #include "opendlv-message-standard.hpp"
-
+//
 cv::Point2f getClosestContourCenter(const std::vector<std::vector<cv::Point>> &contours)
 {
   int closestY = 0;
