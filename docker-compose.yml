@@ -1,0 +1,13 @@
+version: '3'
+
+services:
+  data-replay-video-h264:
+    image: registry.opendlv.org/community/opendlv-data-replay-video-h264:1.1
+    network_mode: "host"
+    ipc: "host"
+    volumes:
+      - ./recordings:/opt/recordings
+      - /tmp:/tmp
+    environment:
+      - DISPLAY=${DISPLAY}
+    command: "--cid=111 --rgb --name=replay --autorewind /opt/recordings/video3.rec"
