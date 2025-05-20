@@ -1,7 +1,4 @@
-/*
- * Copyright (C) 2024 OpenDLV
- */
-
+// [Unchanged headers and includes]
 #include <cstdint>
 #include <iostream>
 #include <memory>
@@ -9,8 +6,7 @@
 
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
-
-#include <opencv2/videoio.hpp> // for VideoWriter
+#include <opencv2/videoio.hpp>
 
 #include "cluon-complete.hpp"
 #include "opendlv-message-standard.hpp"
@@ -119,7 +115,6 @@ cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, 
       // Put the text on the image
       cv::putText(img, text.str(), textPosition, cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
     }
-    
   }
   return closestCenter;
 }
@@ -129,16 +124,16 @@ int32_t main(int32_t argc, char **argv)
   int32_t retCode{1};
   auto cmd = cluon::getCommandlineArguments(argc, argv);
   bool record{false};
+
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
       (0 == cmd.count("width")) || (0 == cmd.count("height")))
   {
     std::cout << argv[0]
-              << " attaches to a shared memory area containing an ARGB image."
-              << std::endl;
+              << " attaches to a shared memory area containing an ARGB image." << std::endl;
     std::cout << "Usage:   " << argv[0] << " "
               << "--cid=<OD4 session> --name=<name of shared memory area> "
                  "--width=<width of the video> --height=<height of the video> "
-                 "[--verbose] [--record]"
+                 "[--verbose] [--record] [--nogui]"
               << std::endl;
     std::cout << "Example: " << argv[0] << " "
               << "--cid=112 --name=img.argb --width=640 --height=480 --verbose --record"
@@ -147,41 +142,27 @@ int32_t main(int32_t argc, char **argv)
   else
   {
     record = (cmd.count("record") != 0);
+    bool const verbose{cmd.count("verbose") != 0};
+    bool const nogui{cmd.count("nogui") != 0};
+
     std::string const name{cmd["name"]};
     uint32_t const width{static_cast<uint32_t>(std::stoi(cmd["width"]))};
     uint32_t const height{static_cast<uint32_t>(std::stoi(cmd["height"]))};
-    bool const verbose{cmd.count("verbose") != 0};
 
-    // Attach to the shared memory.
-    std::unique_ptr<cluon::SharedMemory> sharedMemory{
-        new cluon::SharedMemory{name}};
+    std::unique_ptr<cluon::SharedMemory> sharedMemory{new cluon::SharedMemory{name}};
     if (sharedMemory && sharedMemory->valid())
     {
-      std::clog << argv[0] << ": Attached to shared memory '"
-                << sharedMemory->name() << " (" << sharedMemory->size()
-                << " bytes)." << std::endl;
+      std::clog << argv[0] << ": Attached to shared memory '" << sharedMemory->name()
+                << "' (" << sharedMemory->size() << " bytes)." << std::endl;
 
-      // Interface to a running OD4 session; here, you can send and
-      // receive messages.
       cluon::OD4Session od4{static_cast<uint16_t>(std::stoi(cmd["cid"]))};
 
-      // Handler to receive distance readings (realized as C++ lambda).
       std::mutex distancesMutex;
-      float front{0};
-      float rear{0};
-      float left{0};
-      float right{0};
-      auto onDistance = [&distancesMutex, &front, &rear, &left, &right](
-                            cluon::data::Envelope &&env)
+      float front{0}, rear{0}, left{0}, right{0};
+      auto onDistance = [&distancesMutex, &front, &rear, &left, &right](cluon::data::Envelope &&env)
       {
         auto senderStamp = env.senderStamp();
-        // Now, we unpack the cluon::data::Envelope to get the desired
-        // DistanceReading.
-        opendlv::proxy::DistanceReading dr =
-            cluon::extractMessage<opendlv::proxy::DistanceReading>(
-                std::move(env));
-
-        // Store distance readings.
+        opendlv::proxy::DistanceReading dr = cluon::extractMessage<opendlv::proxy::DistanceReading>(std::move(env));
         std::lock_guard<std::mutex> lck(distancesMutex);
         switch (senderStamp)
         {
@@ -199,124 +180,178 @@ int32_t main(int32_t argc, char **argv)
           break;
         }
       };
-      // Finally, we register our lambda for the message identifier for
-      // opendlv::proxy::DistanceReading.
       od4.dataTrigger(opendlv::proxy::DistanceReading::ID(), onDistance);
 
-      cv::VideoWriter videoWriter;
+      cv::VideoWriter videoWriter, videoWriter2;
       std::string outputFilename = "recording.avi";
-      int codec = cv::VideoWriter::fourcc('M', 'J', 'P', 'G'); // or 'X', 'V', 'I', 'D'
+      std::string outputFilename2 = "recording2.avi";
+      int codec = cv::VideoWriter::fourcc('M', 'J', 'P', 'G');
       double fps = 30.0;
 
-      videoWriter.open(outputFilename, codec, fps, cv::Size(width, height), true);
-      if (!videoWriter.isOpened())
+      if (record)
       {
-        std::cerr << "Could not open the output video file for write." << std::endl;
-        return 1;
-      }
-
-      cv::VideoWriter videoWriter2;
-      std::string outputFilename2 = "recording2.avi";
-
-      videoWriter2.open(outputFilename2, codec, fps, cv::Size(width, height / 2), true);
-      if (!videoWriter2.isOpened())
-      {
-        std::cerr << "Could not open the output video file for write." << std::endl;
-        return 1;
+        videoWriter.open(outputFilename, codec, fps, cv::Size(width, height), true);
+        videoWriter2.open(outputFilename2, codec, fps, cv::Size(width, height / 2), true);
+        if (!videoWriter.isOpened() || !videoWriter2.isOpened())
+        {
+          std::cerr << "Could not open output video files." << std::endl;
+          return 1;
+        }
       }
 
       int window_width = 480;
       int window_height = 360;
+      uint32_t iterationsBlueErode = 3;
+      uint32_t iterationsYellowErode = 6;
 
-      // print window height
-      // Endless loop; end the program by pressing Ctrl-C.
       while (od4.isRunning())
       {
-        cv::Mat img;
-        cv::Mat imgLowerHalf;
-
-        // Wait for a notification of a new frame.
+        cv::Mat img, imgLowerHalf;
         sharedMemory->wait();
-
-        // Lock the shared memory.
         sharedMemory->lock();
         {
-          // Copy image into cvMat structure.
-          // Be aware of that any code between lock/unlock is blocking
-          // the camera to provide the next frame. Thus, any
-          // computationally heavy algorithms should be placed outside
-          // lock/unlock
           cv::Mat wrapped(height, width, CV_8UC3, sharedMemory->data());
           img = wrapped.clone();
-          // For processing and display, use only the lower half
           imgLowerHalf = img(cv::Rect(0, height / 2, width, height / 2)).clone();
         }
-
         sharedMemory->unlock();
+
         if (record)
-        {
           videoWriter.write(img);
+
+        cv::Mat hsvBlue, hsvYellow, blueCones, yellowCones;
+        cv::cvtColor(imgLowerHalf, hsvBlue, cv::COLOR_BGR2HSV);
+        cv::inRange(hsvBlue, cv::Scalar(0, 0, 0), cv::Scalar(180, 100, 100), blueCones);
+        // dilation (yellowCones) and erosion (blueCones)
+        cv::Mat erode;
+
+        cv::erode(blueCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsBlueErode, 1, 1);
+
+        if (!nogui)
+        {
+          cv::namedWindow("Blue Cones", cv::WINDOW_NORMAL);
+          cv::resizeWindow("Blue Cones", window_width, window_height);
+          cv::imshow("Blue Cones", blueCones);
         }
 
-        cv::Mat hsvBlue;
-        cv::cvtColor(imgLowerHalf, hsvBlue, cv::COLOR_BGR2HSV);
-        cv::Scalar hsvBlueLow(0, 0, 0);
-        cv::Scalar hsvBlueHigh(180, 232, 100); // adjusted range
-        cv::Mat blueCones;
-        cv::inRange(hsvBlue, hsvBlueLow, hsvBlueHigh, blueCones);
-
-        cv::namedWindow("Blue Cones", cv::WINDOW_NORMAL);
-        cv::resizeWindow("Blue Cones", window_width, window_height);
-        cv::imshow("Blue Cones", blueCones);
-
-        cv::Mat hsvYellow;
         cv::cvtColor(imgLowerHalf, hsvYellow, cv::COLOR_BGR2HSV);
-        cv::Scalar hsvYellowLow(13, 150, 62); // adjusted range
-        cv::Scalar hsvYellowHigh(40, 218, 191);
-        cv::Mat yellowCones;
-        cv::inRange(hsvYellow, hsvYellowLow, hsvYellowHigh, yellowCones);
+        cv::inRange(hsvYellow, cv::Scalar(20, 115, 144), cv::Scalar(26, 255, 195), yellowCones);
 
-        cv::namedWindow("Yellow Cones", cv::WINDOW_NORMAL);
-        cv::resizeWindow("Yellow Cones", window_width, window_height);
-        cv::imshow("Yellow Cones", yellowCones);
+        cv::erode(yellowCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsYellowErode, 1, 1);
 
-        std::vector<std::vector<cv::Point>> yellowContours;
+        if (!nogui)
+        {
+          cv::namedWindow("Yellow Cones", cv::WINDOW_NORMAL);
+          cv::resizeWindow("Yellow Cones", window_width, window_height);
+          cv::imshow("Yellow Cones", yellowCones);
+        }
+
+        std::vector<std::vector<cv::Point>> yellowContours, blueContours;
         cv::findContours(yellowCones, yellowContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-        std::vector<std::vector<cv::Point>> blueContours;
         cv::findContours(blueCones, blueContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
         cv::Point2f blueCenter = filterContours(blueContours, imgLowerHalf);
         cv::Point2f yellowCenter = filterContours(yellowContours, imgLowerHalf);
 
-        // Calculate the average aim point based on blueCenter and yellowCenter
         cv::Point2f aimPoint((blueCenter.x + yellowCenter.x) / 2, (blueCenter.y + yellowCenter.y) / 2);
-
-        cv::circle(imgLowerHalf, aimPoint, 5, cv::Scalar(0, 0, 255), -1); // Red circle for aim point
+        cv::circle(imgLowerHalf, aimPoint, 5, cv::Scalar(0, 0, 255), -1);
         cv::putText(imgLowerHalf, "Aim Point", aimPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
 
-        if (record)
+
         {
-          videoWriter2.write(imgLowerHalf);
+          std::lock_guard<std::mutex> lck(distancesMutex);
+          std::cout << "front = " << front << ", rear = " << rear
+                    << ", left = " << left << ", right = " << right << std::endl;
+        }
+        // Aim Point Model
+        float leftWheel = 0.0f;
+        float rightWheel = 0.0f;
+        constexpr float EPSILON = 1e-3f;
+        bool blueSeen = (std::abs(blueCenter.x + 1.0f) > EPSILON);
+        bool yellowSeen = (std::abs(yellowCenter.x + 1.0f) > EPSILON);
+
+        if (blueSeen && yellowSeen)
+        {
+          float centerX = width / 2.0f;
+          if (aimPoint.x > centerX + 10)
+          {
+            rightWheel = 0.5f;
+            leftWheel = 0.0f;
+          }
+          else if (aimPoint.x < centerX - 10)
+          {
+            rightWheel = 0.0f;
+            leftWheel = 0.5f;
+          }
+          else
+          {
+            rightWheel = 0.5f;
+            leftWheel = 0.5f;
+          }
+        }
+        else if (blueSeen && !yellowSeen)
+        {
+          leftWheel = 0.0f;
+          rightWheel = 1.0f;
+        }
+        else if (!blueSeen & yellowSeen)
+        {
+          leftWheel = 1.0f;
+          rightWheel = 0.0f;
+        }
+        else
+        {
+          leftWheel = -0.5f;
+          rightWheel = -0.5f;
         }
 
-        // Display image.
+        // Send the steering and acceleration/deceleration commands.
+        opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
+        leftPedal.position(leftWheel);
+        rightPedal.position(rightWheel);
+        od4.send(leftPedal);
+        od4.send(rightPedal);
 
-        if (verbose)
+        if (!nogui)
+        {
+          // print debug statement
+          std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
+
+          // Draw an arrow indicating steering direction
+          cv::Point2f arrowStart(imgLowerHalf.cols / 2.0f, imgLowerHalf.rows); // bottom center
+          float arrowLength = 60.0f;
+          float centerX = width / 2.0f;
+          float dx = aimPoint.x - centerX;
+          float dy = -(imgLowerHalf.rows / 2.0f); // negative because y increases downwards
+
+          // Normalize direction
+          float norm = std::sqrt(dx * dx + dy * dy);
+          if (norm > 1e-2)
+          {
+            dx = dx / norm;
+            dy = dy / norm;
+          }
+          else
+          {
+            dx = 0.0f;
+            dy = -1.0f;
+          }
+
+          cv::Point2f arrowEnd = arrowStart + cv::Point2f(dx * arrowLength, dy * arrowLength);
+
+          cv::arrowedLine(imgLowerHalf, arrowStart, arrowEnd, cv::Scalar(255, 0, 0), 3, cv::LINE_AA, 0, 0.2);
+          cv::putText(imgLowerHalf, "Steering", arrowEnd + cv::Point2f(10, 0), cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 0, 0), 2);
+        }
+
+        if (record)
+          videoWriter2.write(imgLowerHalf);
+
+        if (verbose && !nogui)
         {
           cv::namedWindow(sharedMemory->name().c_str(), cv::WINDOW_NORMAL);
           cv::resizeWindow(sharedMemory->name().c_str(), window_width, window_height);
           cv::imshow(sharedMemory->name().c_str(), imgLowerHalf);
           cv::waitKey(1);
-        }
-
-        ////////////////////////////////////////////////////////////////
-        // Do something with the distance readings if wanted.
-        {
-          std::lock_guard<std::mutex> lck(distancesMutex);
-          std::cout << "front = " << front << ", "
-                    << "rear = " << rear << ", "
-                    << "left = " << left << ", "
-                    << "right = " << right << "." << std::endl;
         }
 
         ////////////////////////////////////////////////////////////////
