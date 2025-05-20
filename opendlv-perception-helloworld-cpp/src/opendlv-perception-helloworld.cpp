@@ -257,16 +257,6 @@ int32_t main(int32_t argc, char **argv)
         cv::circle(imgLowerHalf, aimPoint, 5, cv::Scalar(0, 0, 255), -1);
         cv::putText(imgLowerHalf, "Aim Point", aimPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
 
-        if (record)
-          videoWriter2.write(imgLowerHalf);
-
-        if (verbose && !nogui)
-        {
-          cv::namedWindow(sharedMemory->name().c_str(), cv::WINDOW_NORMAL);
-          cv::resizeWindow(sharedMemory->name().c_str(), window_width, window_height);
-          cv::imshow(sharedMemory->name().c_str(), imgLowerHalf);
-          cv::waitKey(1);
-        }
 
         {
           std::lock_guard<std::mutex> lck(distancesMutex);
