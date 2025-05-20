@@ -194,7 +194,8 @@ int32_t main(int32_t argc, char **argv)
 
             int window_width = 480;
             int window_height = 360;
-            int iterations = 3;
+	    uint32_t iterationsBlueErode = 3;
+	    uint32_t iterationsYellowErode = 6;
 
             while (od4.isRunning())
             {
@@ -210,11 +211,18 @@ int32_t main(int32_t argc, char **argv)
 
                 if (record)
                     videoWriter.write(img);
+       
 
                 cv::Mat hsvBlue, hsvYellow, blueCones, yellowCones;
                 cv::cvtColor(imgLowerHalf, hsvBlue, cv::COLOR_BGR2HSV);
-                cv::inRange(hsvBlue, cv::Scalar(0, 0, 0), cv::Scalar(180, 232, 100), blueCones);
-                cv::erode(blueCones, blueCones, cv::Mat(), cv::Point(-1, -1), iterations, 1, 1);
+                cv::inRange(hsvBlue, cv::Scalar(0, 0, 0), cv::Scalar(180, 100, 100), blueCones);
+                // dilation (yellowCones) and erosion (blueCones)
+        	cv::Mat erode;
+		
+        	cv::erode(blueCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsBlueErode, 1, 1);
+        
+
+
 
                 if (!nogui)
                 {
@@ -225,6 +233,8 @@ int32_t main(int32_t argc, char **argv)
 
                 cv::cvtColor(imgLowerHalf, hsvYellow, cv::COLOR_BGR2HSV);
                 cv::inRange(hsvYellow, cv::Scalar(20, 115, 144), cv::Scalar(26, 255, 195), yellowCones);
+               
+        	cv::erode(yellowCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsYellowErode, 1, 1);
 
                 if (!nogui)
                 {
