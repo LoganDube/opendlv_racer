@@ -11,6 +11,25 @@
 #include "cluon-complete.hpp"
 #include "opendlv-message-standard.hpp"
 
+class PID
+{
+public:
+  PID(float kp, float ki, float kd)
+      : _kp(kp), _ki(ki), _kd(kd), _prevError(0), _integral(0) {}
+
+  float update(float error, float dt)
+  {
+    _integral += error * dt;
+    float derivative = (error - _prevError) / dt;
+    _prevError = error;
+    return _kp * error + _ki * _integral + _kd * derivative;
+  }
+
+private:
+  float _kp, _ki, _kd;
+  float _prevError, _integral;
+};
+
 cv::Point2f getClosestContourCenter(const std::vector<std::vector<cv::Point>> &contours)
 {
   int closestY = 0;
@@ -207,6 +226,9 @@ int32_t main(int32_t argc, char **argv)
       float rightWheel = 0.0f;
       float speed = 1.0f;
 
+      PID steeringPID(0.01f, 0.0005f, 0.002f); // Tune these gains!
+      auto lastTime = std::chrono::high_resolution_clock::now();
+
       while (od4.isRunning())
       {
         cv::Mat img, imgLowerHalf;
@@ -278,20 +300,21 @@ int32_t main(int32_t argc, char **argv)
           {
             continue;
           }
-          else if (aimPoint.x > centerX + 10)
-          {
-            rightWheel = speed * 0.0f;
-            leftWheel = speed * 0.5f;
-          }
-          else if (aimPoint.x < centerX - 10)
-          {
-            rightWheel = speed * 0.5f;
-            leftWheel = speed * 0.0f;
-          }
           else
           {
-            rightWheel = speed * 0.5f;
-            leftWheel = speed * 0.5f;
+            auto now = std::chrono::high_resolution_clock::now();
+            float dt = std::chrono::duration<float>(now - lastTime).count();
+            lastTime = now;
+
+            float error = aimPoint.x - centerX;
+            float correction = steeringPID.update(error, dt);
+
+            // Clamp correction
+            correction = std::max(-1.0f, std::min(1.0f, correction));
+
+            // Map correction to wheel speeds
+            leftWheel = speed * (1.0f - correction);
+            rightWheel = speed * (1.0f + correction);
           }
         }
         else if (blueSeen && !yellowSeen)
@@ -323,29 +346,25 @@ int32_t main(int32_t argc, char **argv)
         if (!nogui)
         {
           cv::Point2f arrowStart(imgLowerHalf.cols / 2.0f, imgLowerHalf.rows); // bottom center
-          cv::Point2f arrowEnd = arrowStart;    
+          cv::Point2f arrowEnd = arrowStart;
           cv::putText(imgLowerHalf, std::string("Blue Seen: ") + (blueSeen ? "true" : "false"), cv::Point(10, 50), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
           cv::putText(imgLowerHalf, std::string("Yellow Seen: ") + (yellowSeen ? "true" : "false"), cv::Point(10, 70), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
           std::ostringstream aimText;
           aimText << "Aim X: " << aimPoint.x << ", Y: " << aimPoint.y;
           cv::putText(imgLowerHalf, aimText.str(), cv::Point(10, 90), cv::FONT_HERSHEY_SIMPLEX, 0.7, cv::Scalar(0, 255, 255), 2);
-          
+
           if (leftWheel < 0.0f && rightWheel < 0.0f)
           {
             cv::putText(imgLowerHalf, "Reverse", cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
             arrowEnd = arrowStart;
           }
-          else if (leftWheel > rightWheel)
-          {
-            arrowEnd = arrowStart + cv::Point2f(50, -100);
-          }
-          else if (rightWheel > leftWheel)
-          {
-            arrowEnd = arrowStart + cv::Point2f(-50, -100);
-          }
-          else
-          {
-            arrowEnd = arrowStart + cv::Point2f(0, -100);
+          else {
+            float steeringPercentage = (leftWheel - rightWheel) / (leftWheel + rightWheel);
+            arrowEnd = arrowStart + cv::Point2f((1 + steeringPercentage) * 50, -100);
+            // print steering percentage
+            std::cout << "Steering Percentage: " << steeringPercentage << std::endl;
+            // print out left and right wheel values
+            std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
           }
 
           cv::arrowedLine(imgLowerHalf, arrowStart, arrowEnd, cv::Scalar(255, 0, 0), 3, cv::LINE_AA, 0, 0.2);
