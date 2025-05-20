@@ -34,7 +34,9 @@ cv::Point2f getClosestContourCenter(const std::vector<std::vector<cv::Point>> &c
   return closestCenter;
 }
 
-cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, cv::Mat &img, const cv::Scalar &contourColor)
+
+
+cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, cv::Mat &img)
 {
   int closestY = 0;
   cv::Point2f closestCenter(-1, -1);
@@ -252,7 +254,8 @@ int32_t main(int32_t argc, char **argv)
 
         cv::Point2f blueCenter = filterContours(blueContours, imgLowerHalf, cv::Scalar(0, 0, 255));
         cv::Point2f yellowCenter = filterContours(yellowContours, imgLowerHalf,cv::Scalar(0, 255, 0));
-
+        
+        
         cv::Point2f aimPoint((blueCenter.x + yellowCenter.x) / 2, (blueCenter.y + yellowCenter.y) / 2);
         cv::circle(imgLowerHalf, aimPoint, 5, cv::Scalar(0, 0, 255), -1);
         cv::putText(imgLowerHalf, "Aim Point", aimPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
@@ -361,21 +364,6 @@ int32_t main(int32_t argc, char **argv)
         ar.angle(123.45f);
         od4.send(ar);
 
-        ////////////////////////////////////////////////////////////////
-        // Steering and acceleration/decelration.
-        //
-        // Uncomment the following lines to steer; range: +38deg (left) ..
-        // -38deg (right). Value groundSteeringRequest.groundSteering must be
-        // given in radians (DEG/180. * PI).
-        // opendlv::proxy::GroundSteeringRequest gsr;
-        // gsr.groundSteering(0);
-        // od4.send(gsr);
-
-        // Uncomment the following lines to accelerate/decelerate; range: +0.25
-        // (forward) .. -1.0 (backwards). Be careful!
-        // opendlv::proxy::PedalPositionRequest ppr;
-        // ppr.position(0);
-        // od4.send(ppr);
       }
     }
     retCode = 0;
