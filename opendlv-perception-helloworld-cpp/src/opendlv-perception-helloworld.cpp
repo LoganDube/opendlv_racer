@@ -34,7 +34,7 @@ cv::Point2f getClosestContourCenter(const std::vector<std::vector<cv::Point>> &c
   return closestCenter;
 }
 
-cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, cv::Mat &img)
+cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, cv::Mat &img, const cv::Scalar &contourColor)
 {
   int closestY = 0;
   cv::Point2f closestCenter(-1, -1);
@@ -100,7 +100,7 @@ cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, 
                                     boundingBox.y + boundingBox.height / 2.0f);
       }
 
-      cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, cv::Scalar(0, 255, 0), 2);
+      cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, contourColor, 2);
 
       // Prepare the text to display
       std::ostringstream text;
@@ -201,8 +201,8 @@ int32_t main(int32_t argc, char **argv)
 
       int window_width = 480;
       int window_height = 360;
-      uint32_t iterationsBlueErode = 3;
-      uint32_t iterationsYellowErode = 6;
+      uint32_t iterationsBlueErode = 5;
+      uint32_t iterationsYellowErode = 10;
 
       while (od4.isRunning())
       {
@@ -221,7 +221,7 @@ int32_t main(int32_t argc, char **argv)
 
         cv::Mat hsvBlue, hsvYellow, blueCones, yellowCones;
         cv::cvtColor(imgLowerHalf, hsvBlue, cv::COLOR_BGR2HSV);
-        cv::inRange(hsvBlue, cv::Scalar(0, 0, 0), cv::Scalar(180, 100, 100), blueCones);
+        cv::inRange(hsvBlue, cv::Scalar(10,15,15), cv::Scalar(180,100,100), blueCones);
         // dilation (yellowCones) and erosion (blueCones)
         cv::Mat erode;
 
@@ -250,8 +250,8 @@ int32_t main(int32_t argc, char **argv)
         cv::findContours(yellowCones, yellowContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
         cv::findContours(blueCones, blueContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
-        cv::Point2f blueCenter = filterContours(blueContours, imgLowerHalf);
-        cv::Point2f yellowCenter = filterContours(yellowContours, imgLowerHalf);
+        cv::Point2f blueCenter = filterContours(blueContours, imgLowerHalf, cv::Scalar(0, 0, 255));
+        cv::Point2f yellowCenter = filterContours(yellowContours, imgLowerHalf,cv::Scalar(0, 255, 0));
 
         cv::Point2f aimPoint((blueCenter.x + yellowCenter.x) / 2, (blueCenter.y + yellowCenter.y) / 2);
         cv::circle(imgLowerHalf, aimPoint, 5, cv::Scalar(0, 0, 255), -1);
