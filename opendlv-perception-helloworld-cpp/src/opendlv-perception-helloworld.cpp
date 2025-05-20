@@ -221,7 +221,7 @@ int32_t main(int32_t argc, char **argv)
 
         cv::Mat hsvBlue, hsvYellow, blueCones, yellowCones;
         cv::cvtColor(imgLowerHalf, hsvBlue, cv::COLOR_BGR2HSV);
-        cv::inRange(hsvBlue, cv::Scalar(10,15,15), cv::Scalar(180,100,100), blueCones);
+        cv::inRange(hsvBlue, cv::Scalar(10, 15, 15), cv::Scalar(180, 100, 100), blueCones);
         // dilation (yellowCones) and erosion (blueCones)
         cv::Mat erode;
 
@@ -251,12 +251,11 @@ int32_t main(int32_t argc, char **argv)
         cv::findContours(blueCones, blueContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
         cv::Point2f blueCenter = filterContours(blueContours, imgLowerHalf, cv::Scalar(0, 0, 255));
-        cv::Point2f yellowCenter = filterContours(yellowContours, imgLowerHalf,cv::Scalar(0, 255, 0));
+        cv::Point2f yellowCenter = filterContours(yellowContours, imgLowerHalf, cv::Scalar(0, 255, 0));
 
         cv::Point2f aimPoint((blueCenter.x + yellowCenter.x) / 2, (blueCenter.y + yellowCenter.y) / 2);
         cv::circle(imgLowerHalf, aimPoint, 5, cv::Scalar(0, 0, 255), -1);
         cv::putText(imgLowerHalf, "Aim Point", aimPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
-
 
         {
           std::lock_guard<std::mutex> lck(distancesMutex);
@@ -273,7 +272,12 @@ int32_t main(int32_t argc, char **argv)
         if (blueSeen && yellowSeen)
         {
           float centerX = width / 2.0f;
-          if (aimPoint.x > centerX + 10)
+          if (blueCenter.x < aimPoint.x || yellowCenter.x > aimPoint.x) // aim point is outside of the cones
+          {
+            rightWheel = 0.5f;
+            leftWheel = 0.5f;
+          }
+          else if (aimPoint.x > centerX + 10)
           {
             rightWheel = 0.5f;
             leftWheel = 0.0f;
