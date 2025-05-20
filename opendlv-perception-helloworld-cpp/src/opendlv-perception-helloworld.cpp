@@ -203,6 +203,9 @@ int32_t main(int32_t argc, char **argv)
       int window_height = 360;
       uint32_t iterationsBlueErode = 5;
       uint32_t iterationsYellowErode = 10;
+      float leftWheel = 0.0f;
+      float rightWheel = 0.0f;
+      float speed = 1.0f;
 
       while (od4.isRunning())
       {
@@ -263,8 +266,7 @@ int32_t main(int32_t argc, char **argv)
                     << ", left = " << left << ", right = " << right << std::endl;
         }
         // Aim Point Model
-        float leftWheel = 0.0f;
-        float rightWheel = 0.0f;
+
         constexpr float EPSILON = 1e-3f;
         bool blueSeen = (std::abs(blueCenter.x + 1.0f) > EPSILON);
         bool yellowSeen = (std::abs(yellowCenter.x + 1.0f) > EPSILON);
@@ -274,39 +276,38 @@ int32_t main(int32_t argc, char **argv)
           float centerX = width / 2.0f;
           if (blueCenter.x < aimPoint.x || yellowCenter.x > aimPoint.x) // aim point is outside of the cones
           {
-            rightWheel = 0.5f;
-            leftWheel = 0.5f;
+            continue;
           }
           else if (aimPoint.x > centerX + 10)
           {
-            rightWheel = 0.5f;
-            leftWheel = 0.0f;
+            rightWheel = speed * 0.0f;
+            leftWheel = speed * 0.5f;
           }
           else if (aimPoint.x < centerX - 10)
           {
-            rightWheel = 0.0f;
-            leftWheel = 0.5f;
+            rightWheel = speed * 0.5f;
+            leftWheel = speed * 0.0f;
           }
           else
           {
-            rightWheel = 0.5f;
-            leftWheel = 0.5f;
+            rightWheel = speed * 0.5f;
+            leftWheel = speed * 0.5f;
           }
         }
         else if (blueSeen && !yellowSeen)
         {
-          leftWheel = 0.0f;
-          rightWheel = 1.0f;
+          leftWheel = speed * 0.0f;
+          rightWheel = speed * 1.0f;
         }
-        else if (!blueSeen & yellowSeen)
+        else if (!blueSeen && yellowSeen)
         {
-          leftWheel = 1.0f;
-          rightWheel = 0.0f;
+          leftWheel = speed * 1.0f;
+          rightWheel = speed * 0.0f;
         }
         else
         {
-          leftWheel = -0.5f;
-          rightWheel = -0.5f;
+          leftWheel = speed * -0.5f;
+          rightWheel = speed * -0.5f;
         }
 
         // Send the steering and acceleration/deceleration commands.
@@ -316,32 +317,36 @@ int32_t main(int32_t argc, char **argv)
         od4.send(leftPedal);
         od4.send(rightPedal);
 
+        // print left and right wheel values
+        std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
+
         if (!nogui)
         {
-          // print debug statement
-          std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
-
-          // Draw an arrow indicating steering direction
           cv::Point2f arrowStart(imgLowerHalf.cols / 2.0f, imgLowerHalf.rows); // bottom center
-          float arrowLength = 60.0f;
-          float centerX = width / 2.0f;
-          float dx = aimPoint.x - centerX;
-          float dy = -(imgLowerHalf.rows / 2.0f); // negative because y increases downwards
-
-          // Normalize direction
-          float norm = std::sqrt(dx * dx + dy * dy);
-          if (norm > 1e-2)
+          cv::Point2f arrowEnd = arrowStart;    
+          cv::putText(imgLowerHalf, std::string("Blue Seen: ") + (blueSeen ? "true" : "false"), cv::Point(10, 50), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
+          cv::putText(imgLowerHalf, std::string("Yellow Seen: ") + (yellowSeen ? "true" : "false"), cv::Point(10, 70), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
+          std::ostringstream aimText;
+          aimText << "Aim X: " << aimPoint.x << ", Y: " << aimPoint.y;
+          cv::putText(imgLowerHalf, aimText.str(), cv::Point(10, 90), cv::FONT_HERSHEY_SIMPLEX, 0.7, cv::Scalar(0, 255, 255), 2);
+          
+          if (leftWheel < 0.0f && rightWheel < 0.0f)
           {
-            dx = dx / norm;
-            dy = dy / norm;
+            cv::putText(imgLowerHalf, "Reverse", cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
+            arrowEnd = arrowStart;
+          }
+          else if (leftWheel > rightWheel)
+          {
+            arrowEnd = arrowStart + cv::Point2f(50, -100);
+          }
+          else if (rightWheel > leftWheel)
+          {
+            arrowEnd = arrowStart + cv::Point2f(-50, -100);
           }
           else
           {
-            dx = 0.0f;
-            dy = -1.0f;
+            arrowEnd = arrowStart + cv::Point2f(0, -100);
           }
-
-          cv::Point2f arrowEnd = arrowStart + cv::Point2f(dx * arrowLength, dy * arrowLength);
 
           cv::arrowedLine(imgLowerHalf, arrowStart, arrowEnd, cv::Scalar(255, 0, 0), 3, cv::LINE_AA, 0, 0.2);
           cv::putText(imgLowerHalf, "Steering", arrowEnd + cv::Point2f(10, 0), cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 0, 0), 2);
