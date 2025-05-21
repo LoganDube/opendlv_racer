@@ -321,13 +321,13 @@ int32_t main(int32_t argc, char **argv)
         }
         else if (blueSeen && !yellowSeen)
         {
-          leftWheel = speed * 0.3f;
-          rightWheel = speed * 0.6f;
+          leftWheel = speed * -0.3f;
+          rightWheel = speed * 0.4f;
         }
         else if (!blueSeen && yellowSeen)
         {
-          leftWheel = speed * 0.6f;
-          rightWheel = speed * 0.3f;
+          leftWheel = speed * 0.4f;
+          rightWheel = speed * -0.3f;
         }
         else
         {
