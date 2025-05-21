@@ -124,6 +124,7 @@ int32_t main(int32_t argc, char **argv)
   int32_t retCode{1};
   auto cmd = cluon::getCommandlineArguments(argc, argv);
   bool record{false};
+  float speed = 0.0f;
 
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
       (0 == cmd.count("width")) || (0 == cmd.count("height")))
@@ -147,6 +148,7 @@ int32_t main(int32_t argc, char **argv)
     if (cmd.count("speed")) {
       try {
         speed = std::stof(cmd["speed"]);
+        printf("Speed set to: %f\n", speed);
       } catch (...) {
         std::cerr << "Invalid value for --speed. Using default value: " << speed << std::endl;
       }
@@ -212,7 +214,6 @@ int32_t main(int32_t argc, char **argv)
       uint32_t iterationsYellowErode = 10;
       float leftWheel = 0.0f;
       float rightWheel = 0.0f;
-      float speed = 1.0f;
 
       while (od4.isRunning())
       {
