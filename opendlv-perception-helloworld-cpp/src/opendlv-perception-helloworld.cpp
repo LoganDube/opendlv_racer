@@ -210,7 +210,11 @@ int32_t main(int32_t argc, char **argv)
 
       int window_width = 480;
       int window_height = 360;
-      uint32_t iterationsBlueErode = 5;
+      
+      cv::Mat erode;
+      cv::Mat dilate;
+      uint32_t iterationsBlueDilate = 3;
+      // uint32_t iterationsBlueErode = 5;
       uint32_t iterationsYellowErode = 10;
       float leftWheel = 0.0f;
       float rightWheel = 0.0f;
@@ -232,11 +236,11 @@ int32_t main(int32_t argc, char **argv)
 
         cv::Mat hsvBlue, hsvYellow, blueCones, yellowCones;
         cv::cvtColor(imgLowerHalf, hsvBlue, cv::COLOR_BGR2HSV);
-        cv::inRange(hsvBlue, cv::Scalar(10, 15, 15), cv::Scalar(180, 100, 100), blueCones);
+        cv::inRange(hsvBlue, cv::Scalar(65, 56, 0), cv::Scalar(166, 255, 125), blueCones);
         // dilation (yellowCones) and erosion (blueCones)
-        cv::Mat erode;
-
-        cv::erode(blueCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsBlueErode, 1, 1);
+        
+	cv::dilate(blueCones, dilate, cv::Mat(), cv::Point(-1, -1), iterationsBlueDilate, 1, 1);
+        // cv::erode(blueCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsBlueErode, 1, 1);
 
         if (!nogui)
         {
