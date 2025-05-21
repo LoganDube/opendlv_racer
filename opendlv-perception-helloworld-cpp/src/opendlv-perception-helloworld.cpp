@@ -125,6 +125,7 @@ int32_t main(int32_t argc, char **argv)
   auto cmd = cluon::getCommandlineArguments(argc, argv);
   bool record{false};
   float speed = 0.0f;
+  float delt = 0.0f;
 
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
       (0 == cmd.count("width")) || (0 == cmd.count("height")))
@@ -290,36 +291,48 @@ int32_t main(int32_t argc, char **argv)
           {
             continue;
           }
-          else if (aimPoint.x > centerX + 10)
+          else// (abs(aimPoint.x) > centerX + 10) //TURN
           {
-            rightWheel = speed * 0.0f;
-            leftWheel = speed * 0.5f;
+            float fucker = centerX;
+            fucker ++;
+
+            float kp = 1.0f;
+            float kd = 0.5f;
+            float ex = ((float(imgLowerHalf.cols))/2.0f - float(aimPoint.x));
+            float ey = ((float(imgLowerHalf.rows)) - float(aimPoint.y));
+            float delt_o = delt;
+            float delt_n = (   float(ex)   /   float(ey)   );
+
+            delt = delt_n * kp - (delt_n - delt_o) * kd;
+            if (delt >= 1.0){
+              delt = 1.0;
+            }
+
+            rightWheel = speed*(0.5f + delt * 0.2f);
+            leftWheel = speed*(0.5f - delt * 0.2f);
           }
-          else if (aimPoint.x < centerX - 10)
+          /*
+          else //STRAIGHT
           {
-            rightWheel = speed * 0.5f;
-            leftWheel = speed * 0.0f;
-          }
-          else
-          {
-            rightWheel = speed * 0.5f;
-            leftWheel = speed * 0.5f;
-          }
+            delt = 0;
+            rightWheel = speed * 0.7f;
+            leftWheel = speed * 0.7f;
+          }*/
         }
         else if (blueSeen && !yellowSeen)
         {
-          leftWheel = speed * 0.0f;
-          rightWheel = speed * 1.0f;
+          leftWheel = speed * 0.3f;
+          rightWheel = speed * 0.6f;
         }
         else if (!blueSeen && yellowSeen)
         {
-          leftWheel = speed * 1.0f;
-          rightWheel = speed * 0.0f;
+          leftWheel = speed * 0.6f;
+          rightWheel = speed * 0.3f;
         }
         else
         {
-          leftWheel = speed * -0.5f;
-          rightWheel = speed * -0.5f;
+          leftWheel = speed * -0.4f;
+          rightWheel = speed * -0.4f;
         }
 
         // Send the steering and acceleration/deceleration commands.
