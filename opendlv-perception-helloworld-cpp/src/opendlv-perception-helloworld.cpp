@@ -144,6 +144,13 @@ int32_t main(int32_t argc, char **argv)
     record = (cmd.count("record") != 0);
     bool const verbose{cmd.count("verbose") != 0};
     bool const nogui{cmd.count("nogui") != 0};
+    if (cmd.count("speed")) {
+      try {
+        speed = std::stof(cmd["speed"]);
+      } catch (...) {
+        std::cerr << "Invalid value for --speed. Using default value: " << speed << std::endl;
+      }
+    }
 
     std::string const name{cmd["name"]};
     uint32_t const width{static_cast<uint32_t>(std::stoi(cmd["width"]))};
@@ -262,8 +269,8 @@ int32_t main(int32_t argc, char **argv)
 
         {
           std::lock_guard<std::mutex> lck(distancesMutex);
-          std::cout << "front = " << front << ", rear = " << rear
-                    << ", left = " << left << ", right = " << right << std::endl;
+          //std::cout << "front = " << front << ", rear = " << rear
+                    //<< ", left = " << left << ", right = " << right << std::endl;
         }
         // Aim Point Model
 
@@ -314,8 +321,8 @@ int32_t main(int32_t argc, char **argv)
         opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
         leftPedal.position(leftWheel);
         rightPedal.position(rightWheel);
-        od4.send(leftPedal);
-        od4.send(rightPedal);
+        od4.send(leftPedal, cluon::time::now(),0);
+        od4.send(rightPedal, cluon::time::now(),1);
 
         // print left and right wheel values
         std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
