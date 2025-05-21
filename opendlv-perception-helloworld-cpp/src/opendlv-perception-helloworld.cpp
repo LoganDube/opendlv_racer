@@ -215,7 +215,7 @@ int32_t main(int32_t argc, char **argv)
       cv::Mat dilate;
       uint32_t iterationsBlueDilate = 3;
       // uint32_t iterationsBlueErode = 5;
-      uint32_t iterationsYellowErode = 10;
+      uint32_t iterationsYellowErode = 3;
       float leftWheel = 0.0f;
       float rightWheel = 0.0f;
 
@@ -250,7 +250,7 @@ int32_t main(int32_t argc, char **argv)
         }
 
         cv::cvtColor(imgLowerHalf, hsvYellow, cv::COLOR_BGR2HSV);
-        cv::inRange(hsvYellow, cv::Scalar(20, 115, 144), cv::Scalar(26, 255, 195), yellowCones);
+        cv::inRange(hsvYellow, cv::Scalar(18, 125, 13), cv::Scalar(62, 255, 220), yellowCones);
 
         cv::erode(yellowCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsYellowErode, 1, 1);
 
