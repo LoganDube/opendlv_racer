@@ -237,8 +237,11 @@ int32_t main(int32_t argc, char **argv)
 
         cv::Mat hsvBlue, hsvYellow, blueCones, yellowCones;
         cv::cvtColor(imgLowerHalf, hsvBlue, cv::COLOR_BGR2HSV);
-        cv::inRange(hsvBlue, cv::Scalar(65, 56, 0), cv::Scalar(166, 255, 125), blueCones);
-        // dilation (yellowCones) and erosion (blueCones)
+        // for real life
+        // cv::inRange(hsvBlue, cv::Scalar(65, 56, 0), cv::Scalar(166, 255, 125), blueCones);
+      
+        // for simulation
+        cv::inRange(hsvBlue, cv::Scalar(105, 103, 43), cv::Scalar(128, 255, 255), blueCones);
         
 	cv::dilate(blueCones, dilate, cv::Mat(), cv::Point(-1, -1), iterationsBlueDilate, 1, 1);
         // cv::erode(blueCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsBlueErode, 1, 1);
@@ -251,8 +254,12 @@ int32_t main(int32_t argc, char **argv)
         }
 
         cv::cvtColor(imgLowerHalf, hsvYellow, cv::COLOR_BGR2HSV);
-        cv::inRange(hsvYellow, cv::Scalar(18, 125, 13), cv::Scalar(62, 255, 220), yellowCones);
+        // for real life
+        // cv::inRange(hsvYellow, cv::Scalar(18, 125, 13), cv::Scalar(62, 255, 220), yellowCones);
 
+	// for simulation
+	cv::inRange(hsvYellow, cv::Scalar(27, 218, 29), cv::Scalar(43, 255, 255), yellowCones);
+        
         cv::erode(yellowCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsYellowErode, 1, 1);
 
         if (!nogui)
