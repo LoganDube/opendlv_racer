@@ -250,6 +250,9 @@ int32_t main(int32_t argc, char **argv)
         cv::cvtColor(transition, lineImg, cv::COLOR_GRAY2BGR);
         for (const auto &line : lines)
         {
+          // ignore all vertical lines
+          if (std::abs(line[0] - line[2]) < 10)
+            continue;
           cv::line(lineImg, cv::Point(line[0], line[1]), cv::Point(line[2], line[3]), cv::Scalar(0, 255, 0), 2);
         }
         cv::imshow("Detected Lines", lineImg);
