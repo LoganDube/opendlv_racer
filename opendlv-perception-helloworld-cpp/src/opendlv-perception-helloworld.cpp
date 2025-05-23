@@ -235,7 +235,7 @@ int32_t main(int32_t argc, char **argv)
         if (record)
           videoWriter.write(img);
 
-        cv::Mat hsvBlue, hsvYellow, blueCones, yellowCones;
+        cv::Mat hsvBlue, hsvYellow, blueCones, yellowCones, hsvRed, redCones;
         cv::cvtColor(imgLowerHalf, hsvBlue, cv::COLOR_BGR2HSV);
         // for real life
         // cv::inRange(hsvBlue, cv::Scalar(65, 56, 0), cv::Scalar(166, 255, 125), blueCones);
@@ -245,6 +245,7 @@ int32_t main(int32_t argc, char **argv)
         
 	cv::dilate(blueCones, dilate, cv::Mat(), cv::Point(-1, -1), iterationsBlueDilate, 1, 1);
         // cv::erode(blueCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsBlueErode, 1, 1);
+// [0, 0, 43] - [0, 255, 255]
 
         if (!nogui)
         {
@@ -261,7 +262,7 @@ int32_t main(int32_t argc, char **argv)
 	cv::inRange(hsvYellow, cv::Scalar(27, 218, 29), cv::Scalar(43, 255, 255), yellowCones);
         
         cv::erode(yellowCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsYellowErode, 1, 1);
-
+        
         if (!nogui)
         {
           cv::namedWindow("Yellow Cones", cv::WINDOW_NORMAL);
@@ -269,12 +270,31 @@ int32_t main(int32_t argc, char **argv)
           cv::imshow("Yellow Cones", yellowCones);
         }
 
-        std::vector<std::vector<cv::Point>> yellowContours, blueContours;
+	cv::cvtColor(imgLowerHalf, hsvRed, cv::COLOR_BGR2HSV);
+        // for real life
+        // cv::inRange(hsvRed, cv::Scalar(0, 0, 43), cv::Scalar(0, 255, 255), redCones);
+        
+        // for simulation
+        cv::inRange(hsvRed, cv::Scalar(0, 0, 43), cv::Scalar(0, 255, 255), redCones);
+
+	if (!nogui)
+        {
+          cv::namedWindow("Red Cones", cv::WINDOW_NORMAL);
+          cv::resizeWindow("Red Cones", window_width, window_height);
+          cv::imshow("Red Cones", redCones);
+        }
+
+
+        std::vector<std::vector<cv::Point>> yellowContours, blueContours, redContours;
         cv::findContours(yellowCones, yellowContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
         cv::findContours(blueCones, blueContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
+	cv::findContours(redCones, redContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+
         cv::Point2f blueCenter = filterContours(blueContours, imgLowerHalf, cv::Scalar(0, 0, 255));
         cv::Point2f yellowCenter = filterContours(yellowContours, imgLowerHalf, cv::Scalar(0, 255, 0));
+        
+        cv::Point2f redCenter = filterContours(redContours, imgLowerHalf, cv::Scalar(255, 0, 0));
 
         cv::Point2f aimPoint((blueCenter.x + yellowCenter.x) / 2, (blueCenter.y + yellowCenter.y) / 2);
         cv::circle(imgLowerHalf, aimPoint, 5, cv::Scalar(0, 0, 255), -1);
@@ -290,8 +310,16 @@ int32_t main(int32_t argc, char **argv)
         constexpr float EPSILON = 1e-3f;
         bool blueSeen = (std::abs(blueCenter.x + 1.0f) > EPSILON);
         bool yellowSeen = (std::abs(yellowCenter.x + 1.0f) > EPSILON);
+	bool redSeen = (std::abs(redCenter.x + 1.0f) > EPSILON);
 
-        if (blueSeen && yellowSeen)
+	if (redSeen)
+	{
+	  // drive straight
+	  rightWheel = speed * 0.7f;
+	  leftWheel = speed * 0.7f;
+	}
+
+        else if (blueSeen && yellowSeen)
         {
           float centerX = width / 2.0f;
           if (blueCenter.x < aimPoint.x || yellowCenter.x > aimPoint.x) // aim point is outside of the cones

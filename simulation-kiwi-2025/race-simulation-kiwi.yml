@@ -2,7 +2,7 @@ services:
   virtual-space:
     image: registry.opendlv.org/community/opendlv-virtual-space:1.0
     network_mode: "host"
-    command: "--cid=111 --freq=50 --frame-id=0 --x=0.53 --y=1.6 --yaw=3.20 --timemod=1.0"
+    command: "--cid=111 --freq=50 --frame-id=0 --x=1.4 --y=1.6 --yaw=3.20 --timemod=1.0"
 
   virtual-motor-kiwid1:
     image: registry.opendlv.org/community/opendlv-virtual-motor-kiwid1:1.0
