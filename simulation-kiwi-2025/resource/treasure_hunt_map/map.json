@@ -1,0 +1,91 @@
+{
+  "block" : [
+    {
+      "name" : "floor",
+      "dimension" : [10.0, 10.0, 0.2],
+      "textureFile" : "./floor.jpg",
+      "textureSize" : [1.0, 1.0],
+      "instances" : [
+        [0.0, 0.0, -0.1, 0.0]
+      ]
+    },
+       
+   {
+        "name": "home_base",
+        "dimension": [0.25, 0.25, 0.01],
+        "textureFile": "./blue.jpg",
+        "textureSize": [1.0, 1.0],
+        "instances": [
+          [0, 0, 0, 0.0]
+        ]
+      },
+
+    {
+        "name": "green_target",
+        "dimension": [0.25, 0.25, 0.01],
+        "textureFile": "./green.jpg",
+        "textureSize": [1.0, 1.0],
+        "instances": [
+          [-5.0, 3.8, 0.0, 0.0],
+          [-5, -2, 0.0, 0.0],
+          [-1, -4, 0.0, 0.0],
+          [4, 2.5, 0.0, 0.0],
+          [4.3, -2, 0.0, 0.0]
+        ]
+      },
+    
+    {
+      "name" : "ceiling",
+      "dimension" : [10.0, 10.0, 0.2],
+      "textureFile" : "./ceiling.jpg",
+      "textureSize" : [1.0, 1.0],
+      "instances" : [
+        [0.0, 0.0, 1.9, 0.0]
+      ]
+    },
+  {
+      "name" : "wall_outside",
+      "dimension" : [11.0, 0.02, 2.0],
+      "textureFile" : "./wall.jpg",
+      "textureSize" : [1.0, 1.0],
+      "instances" : [
+        [5.0, 0.01, 0.8, 1.57],
+        [-5.0, 0.01, 0.8, 1.57],
+        [0.01, 5.0, 0.8, 0.0],
+        [0.01, -5.0, 0.8, 0.0]
+      ]
+    },
+    
+    {
+      "name" : "wall_inside",
+      "dimension" : [4.0, 0.02, 2.0],
+      "textureFile" : "./wall.jpg",
+      "textureSize" : [1.0, 1.0],
+      "instances" : [
+        [-2, 2, 0.0, 0.78],
+        [0, -3, 0.0, 1.57],
+        [2.3, 0, 0.0, 0.17]
+      ]
+    }
+  ],
+  "obstacles" : [
+    {
+      "lines" : [
+        [-5.0, -5.0, -5.0,  5.0],
+        [-5.0,  5.0,  5.0,  5.0],
+        [ 5.0,  5.0,  5.0, -5.0],
+        [ 5.0, -5.0, -5.0, -5.0]
+      ]
+    }
+  ],
+  "overlay" : [
+    {
+      "name" : "mist",
+      "dimension" : [1.0, 1.0],
+      "textureFile" : "./mist.png",
+      "instances" : [
+        [0.0, 0.0]
+      ]
+    }
+  ]
+}
