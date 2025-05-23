@@ -164,11 +164,17 @@ int32_t main(int32_t argc, char **argv)
     record = (cmd.count("record") != 0);
     bool const verbose{cmd.count("verbose") != 0};
     bool const nogui{cmd.count("nogui") != 0};
-    if (cmd.count("speed")) {
-      try {
+    bool const simulation{cmd.count("simulation") != 0};
+
+    if (cmd.count("speed"))
+    {
+      try
+      {
         speed = std::stof(cmd["speed"]);
         printf("Speed set to: %f\n", speed);
-      } catch (...) {
+      }
+      catch (...)
+      {
         std::cerr << "Invalid value for --speed. Using default value: " << speed << std::endl;
       }
     }
@@ -229,7 +235,7 @@ int32_t main(int32_t argc, char **argv)
 
       int window_width = 480;
       int window_height = 360;
-      
+
       cv::Mat erode;
       cv::Mat dilate;
       uint32_t iterationsBlueDilate = 3;
@@ -258,10 +264,18 @@ int32_t main(int32_t argc, char **argv)
 
         cv::Mat hsvBlue, hsvYellow, blueCones, yellowCones;
         cv::cvtColor(imgLowerHalf, hsvBlue, cv::COLOR_BGR2HSV);
-        cv::inRange(hsvBlue, cv::Scalar(65, 56, 0), cv::Scalar(166, 255, 125), blueCones);
+        if (simulation)
+        {
+          // debug statement print
+          cv::inRange(hsvBlue, cv::Scalar(105, 103, 43), cv::Scalar(128, 255, 255), blueCones);
+        }
+        else
+        {
+          cv::inRange(hsvBlue, cv::Scalar(65, 56, 0), cv::Scalar(166, 255, 125), blueCones);
+        }
         // dilation (yellowCones) and erosion (blueCones)
-        
-	cv::dilate(blueCones, dilate, cv::Mat(), cv::Point(-1, -1), iterationsBlueDilate, 1, 1);
+
+        cv::dilate(blueCones, dilate, cv::Mat(), cv::Point(-1, -1), iterationsBlueDilate, 1, 1);
         // cv::erode(blueCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsBlueErode, 1, 1);
 
         if (!nogui)
@@ -272,7 +286,14 @@ int32_t main(int32_t argc, char **argv)
         }
 
         cv::cvtColor(imgLowerHalf, hsvYellow, cv::COLOR_BGR2HSV);
-        cv::inRange(hsvYellow, cv::Scalar(18, 125, 13), cv::Scalar(62, 255, 220), yellowCones);
+        if (simulation)
+        {
+          cv::inRange(hsvYellow, cv::Scalar(27, 218, 29), cv::Scalar(43, 255, 255), yellowCones);
+        }
+        else
+        {
+          cv::inRange(hsvYellow, cv::Scalar(18, 125, 13), cv::Scalar(62, 255, 220), yellowCones);
+        }
 
         cv::erode(yellowCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsYellowErode, 1, 1);
 
@@ -296,8 +317,8 @@ int32_t main(int32_t argc, char **argv)
 
         {
           std::lock_guard<std::mutex> lck(distancesMutex);
-          //std::cout << "front = " << front << ", rear = " << rear
-                    //<< ", left = " << left << ", right = " << right << std::endl;
+          // std::cout << "front = " << front << ", rear = " << rear
+          //<< ", left = " << left << ", right = " << right << std::endl;
         }
         // Aim Point Model
 
@@ -349,8 +370,8 @@ int32_t main(int32_t argc, char **argv)
         opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
         leftPedal.position(leftWheel);
         rightPedal.position(rightWheel);
-        od4.send(leftPedal, cluon::time::now(),0);
-        od4.send(rightPedal, cluon::time::now(),1);
+        od4.send(leftPedal, cluon::time::now(), 0);
+        od4.send(rightPedal, cluon::time::now(), 1);
 
         // print left and right wheel values
         std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
@@ -370,7 +391,8 @@ int32_t main(int32_t argc, char **argv)
             cv::putText(imgLowerHalf, "Reverse", cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
             arrowEnd = arrowStart;
           }
-          else {
+          else
+          {
             float steeringPercentage = (leftWheel - rightWheel) / (leftWheel + rightWheel);
             arrowEnd = arrowStart + cv::Point2f((1 + steeringPercentage) * 50, -100);
             // print steering percentage
