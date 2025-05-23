@@ -250,13 +250,114 @@ int32_t main(int32_t argc, char **argv)
         cv::cvtColor(transition, lineImg, cv::COLOR_GRAY2BGR);
         for (const auto &line : lines)
         {
-          // ignore all vertical lines 
+          // ignore all vertical lines
           if ((std::abs(line[0] - line[2]) < 10) || (line[1] < img.rows / 2) || (line[3] < img.rows / 2))
             continue;
+          // put the x and y coordinates of the line in the image as text
+          cv::putText(lineImg, std::to_string(line[0]) + ", " + std::to_string(line[1]), cv::Point(line[0], line[1]), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
           cv::line(lineImg, cv::Point(line[0], line[1]), cv::Point(line[2], line[3]), cv::Scalar(0, 255, 0), 2);
         }
         cv::imshow("Detected Lines", lineImg);
+        bool lineInBottomLeft = false;
+        bool lineInBottomRight = false;
+        bool horizontalLinePresent = false;
 
+        // Variables to track closest points in bottom left and bottom right
+        int closestLeftY = -1, closestLeftX = -1;
+        int closestRightY = -1, closestRightX = -1;
+
+        for (const auto &line : lines)
+        {
+          // Check if start or end point is in bottom left corner
+          bool startInBottomLeft = (line[0] < img.cols / 2) && (line[1] > 3 * img.rows / 4);
+          bool endInBottomLeft = (line[2] < img.cols / 2) && (line[3] > 3 * img.rows / 4);
+          if (startInBottomLeft || endInBottomLeft)
+          {
+            lineInBottomLeft = true;
+            // Track the closest (lowest y) point in bottom left
+            if (startInBottomLeft && line[1] > closestLeftY)
+            {
+              closestLeftY = line[1];
+              closestLeftX = line[0];
+            }
+            if (endInBottomLeft && line[3] > closestLeftY)
+            {
+              closestLeftY = line[3];
+              closestLeftX = line[2];
+            }
+          }
+
+          // Check if start or end point is in bottom right corner
+          bool startInBottomRight = (line[0] > img.cols / 2) && (line[1] > 3 * img.rows / 4);
+          bool endInBottomRight = (line[2] > img.cols / 2) && (line[3] > 3 * img.rows / 4);
+          if (startInBottomRight || endInBottomRight)
+          {
+            lineInBottomRight = true;
+            // Track the closest (lowest y) point in bottom right
+            if (startInBottomRight && line[1] > closestRightY)
+            {
+              closestRightY = line[1];
+              closestRightX = line[0];
+            }
+            if (endInBottomRight && line[3] > closestRightY)
+            {
+              closestRightY = line[3];
+              closestRightX = line[2];
+            }
+          }
+
+          // Check if horizontal line is present
+          if ((std::abs(line[1] - line[3]) < 10) && (line[1] > img.rows / 2))
+          {
+            horizontalLinePresent = true;
+          }
+        }
+
+        // Optionally, draw the closest points for visualization
+        if (closestLeftY != -1)
+        {
+          cv::circle(lineImg, cv::Point(closestLeftX, closestLeftY), 7, cv::Scalar(0, 255, 255), -1);
+          cv::putText(lineImg, "Left", cv::Point(closestLeftX + 5, closestLeftY), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 255, 255), 1);
+        }
+        if (closestRightY != -1)
+        {
+          cv::circle(lineImg, cv::Point(closestRightX, closestRightY), 7, cv::Scalar(255, 255, 0), -1);
+          cv::putText(lineImg, "Right", cv::Point(closestRightX + 5, closestRightY), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 0), 1);
+        }
+        // The coordinates (closestLeftX, closestLeftY) and (closestRightX, closestRightY) can be used to calculate an aim point later.
+        
+        // calculate the aim point as average x and y coordinates of the closest points
+        cv::Point2f aimPoint;
+        if (closestLeftY != -1 && closestRightY != -1)
+        {
+          aimPoint.x = (closestLeftX + closestRightX) / 2.0f;
+          aimPoint.y = (closestLeftY + closestRightY) / 2.0f;
+        }
+
+        // put results of lineInBottomLeft etc in the image
+        cv::putText(lineImg, "lineInBottomLeft: " + std::to_string(lineInBottomLeft), cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
+        cv::putText(lineImg, "lineInBottomRight: " + std::to_string(lineInBottomRight), cv::Point(10, 55), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
+        cv::putText(lineImg, "horizontalLine: " + std::to_string(horizontalLinePresent), cv::Point(10, 80), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
+
+
+        if (!lineInBottomLeft)
+        {
+          leftWheel = 0.2f * speed;
+          rightWheel = 0.4f * speed;
+        }
+
+        else if (lineInBottomLeft && horizontalLinePresent && !lineInBottomRight)
+        {
+          leftWheel = 0.5f * speed;
+          rightWheel = 0.1f * speed;
+        }
+        else if (lineInBottomLeft && lineInBottomRight)
+        {
+          leftWheel = 0.4f * speed;
+          rightWheel = 0.4f * speed;
+
+        } 
+        cv::imshow("Detected Lines", lineImg);
         // Imshow wall mask
         if (!nogui)
         {
@@ -308,8 +409,6 @@ int32_t main(int32_t argc, char **argv)
 
         // Send the steering and acceleration/deceleration commands.
         opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
-        leftWheel = 0.0;
-        rightWheel = 0.0;
         leftPedal.position(leftWheel);
         rightPedal.position(rightWheel);
         od4.send(leftPedal, cluon::time::now(), 0);
