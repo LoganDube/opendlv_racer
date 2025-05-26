@@ -1,6 +1,7 @@
 // [Unchanged headers and includes]
 #include <cstdint>
 #include <iostream>
+#include <string.h>
 #include <memory>
 #include <mutex>
 
@@ -11,110 +12,43 @@
 #include "cluon-complete.hpp"
 #include "opendlv-message-standard.hpp"
 
-cv::Point2f getClosestContourCenter(const std::vector<std::vector<cv::Point>> &contours)
-{
-  int closestY = 0;
-  cv::Point2f closestCenter(-1, -1);
-
-  for (const auto &contour : contours)
-  {
-    if (contour.empty())
-      continue;
-
-    cv::Rect boundingBox = cv::boundingRect(contour);
-    if (boundingBox.y > closestY)
-    {
-      closestY = boundingBox.y;
-      closestCenter = cv::Point2f(boundingBox.x + boundingBox.width / 2.0f,
-                                  boundingBox.y + boundingBox.height / 2.0f);
-    }
-  }
-  std::cout << "Closest center: " << closestCenter.x << ", " << closestCenter.y << std::endl;
-
-  return closestCenter;
-}
-
 cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, cv::Mat &img, const cv::Scalar &contourColor)
 {
-  int closestY = 0;
   cv::Point2f closestCenter(-1, -1);
 
-  bool correctArea = false;
-  bool correctAspectRatio = false;
   double area;
-  float aspectRatio;
   cv::Rect boundingBox;
 
   for (const auto &contour : contours)
   {
     area = cv::contourArea(contour);
-    if (area < 50.0)
-      continue;
-    if (area < 200.0 || area > 5000.0)
-    {
-      correctArea = false;
-    }
-    else
-    {
-      correctArea = true;
-    }
+    // Draw contour with selected color
+    cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, contourColor);
+
 
     boundingBox = cv::boundingRect(contour);
-
-    aspectRatio = static_cast<float>(boundingBox.height) / boundingBox.width;
-
-    if (aspectRatio > 1.3 && aspectRatio < 2.3)
-    { // shape filter (tall-ish cone)
-      correctAspectRatio = true;
-    }
-    else
-    {
-      correctAspectRatio = false;
-    }
+    
+    
+    std::vector<cv::Point> approx;
+	cv::approxPolyDP(contour, approx, 0.04 * cv::arcLength(contour, true), true);
 
     cv::Scalar color;
 
-    // Assign color based on which conditions fail
-    if (correctArea && correctAspectRatio)
-    {
-      color = cv::Scalar(0, 255, 0); // Green: all conditions met
-    }
-    else if (!correctArea)
-    {
-      color = cv::Scalar(0, 255, 255); // Yellow: area too small or too large
-    }
-    else if (!correctAspectRatio)
-    {
-      color = cv::Scalar(255, 0, 255); // Purple: bad aspect ratio
-    }
-
-    // Draw contour with selected color
-    // cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, color, 2);
-
-    if (correctArea && correctAspectRatio)
-    {
-      if (boundingBox.y > closestY)
-      {
-        closestY = boundingBox.y;
-        closestCenter = cv::Point2f(boundingBox.x + boundingBox.width / 2.0f,
+	closestCenter = cv::Point2f(boundingBox.x + boundingBox.width / 2.0f,
                                     boundingBox.y + boundingBox.height / 2.0f);
-      }
-
-      cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, contourColor, 2);
 
       // Prepare the text to display
       std::ostringstream text;
       text << "x: " << boundingBox.x << ", ";
       text << "y: " << boundingBox.y << ", ";
       text << "Area: " << area << ", ";
-      text << "Aspect Ratio: " << aspectRatio << ", ";
 
       // Calculate the position for the text (top-left corner of the bounding box)
       cv::Point textPosition(boundingBox.x, boundingBox.y - 10);
 
       // Put the text on the image
       cv::putText(img, text.str(), textPosition, cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
-    }
+    
   }
   return closestCenter;
 }
@@ -125,7 +59,7 @@ int32_t main(int32_t argc, char **argv)
   auto cmd = cluon::getCommandlineArguments(argc, argv);
   bool record{false};
   float speed = 0.0f;
-  // float delt = 0.0f;
+  float delt = 0.0f;
 
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
       (0 == cmd.count("width")) || (0 == cmd.count("height")))
@@ -262,11 +196,21 @@ int32_t main(int32_t argc, char **argv)
         std::vector<std::vector<cv::Point>> greenContours, blueContours;
         cv::findContours(greenSquare, greenContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
         cv::findContours(blueSquare, blueContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-
-        cv::Point2f blue = filterContours(blueContours, img, cv::Scalar(0, 0, 255));
-        cv::Point2f green = filterContours(greenContours, img, cv::Scalar(0, 255, 0));
-
-
+	/*
+	for (const auto &contour : greenContours) {
+		cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, cv::Scalar(0, 0, 255), 2);
+	}
+	
+	for (const auto &contour : blueContours) {
+		cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, cv::Scalar(0, 255, 0), 2);
+	}
+	*/
+        cv::Point2f blueCenter = filterContours(blueContours, img, cv::Scalar(0, 0, 255));
+        cv::Point2f greenCenter = filterContours(greenContours, img, cv::Scalar(0, 0, 255));
+	
+	cv::Point2f aimPoint;
+	cv::Point2f targetPoint;
+	
         {
           std::lock_guard<std::mutex> lck(distancesMutex);
           //std::cout << "front = " << front << ", rear = " << rear
@@ -275,33 +219,60 @@ int32_t main(int32_t argc, char **argv)
         // Aim Point Model
 
         constexpr float EPSILON = 1e-3f;
-        bool blueSeen = (std::abs(blue.x + 1.0f) > EPSILON);
-        bool greenSeen = (std::abs(green.x + 1.0f) > EPSILON);
+        bool blueSeen = (std::abs(blueCenter.x + 1.0f) > EPSILON);
+        bool greenSeen = (std::abs(greenCenter.x + 1.0f) > EPSILON);
+	
 
-	if (blueSeen) continue;
-	if (greenSeen) continue;
-/* 
         if (greenSeen) // go towards green
         {
-          cv::Point2f aimPoint(green.x, green.y);
-          cv::circle(img, aimPoint, 5, cv::Scalar(0, 0, 255), -1);
-          cv::putText(img, "Aim Point", aimPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
-        
+          targetPoint = cv::Point2f(greenCenter.x, greenCenter.y);
+          cv::circle(img, targetPoint, 5, cv::Scalar(0, 0, 255), -1);
+          cv::putText(img, "Target Point", targetPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
         }
         else if (blueSeen) // go towards blue
         { 
-          cv::Point2f aimPoint(blue.x, blue.y);
-          cv::circle(img, aimPoint, 5, cv::Scalar(0, 0, 255), -1);
-          cv::putText(img, "Aim Point", aimPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
+          targetPoint = cv::Point2f(blueCenter.x, blueCenter.y);
+          cv::circle(img, targetPoint, 5, cv::Scalar(0, 0, 255), -1);
+          cv::putText(img, "Target Point", targetPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
         }
         
+        
+        aimPoint = targetPoint;
+        
+        float centerX = width / 2.0f;
+        
+	// function for speed when seen
+        
+        if (greenSeen) {
+        	float fucker = centerX;
+            fucker ++;
+
+            float kp = 1.0f;
+            float kd = 0.5f;
+            float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
+            float ey = ((float(img.rows)) - float(aimPoint.y));
+            float delt_o = delt;
+            float delt_n = (   float(ex)   /   float(ey)   );
+
+            delt = delt_n * kp - (delt_n - delt_o) * kd;
+            if (delt >= 1.0){
+              delt = 1.0;
+            }
+
+            rightWheel = speed*(0.5f + delt * 0.2f);
+            leftWheel = speed*(0.5f - delt * 0.2f);
+        }
+        
+
+/*      
+	
         else // spin left!
         { 
         	leftWheel = speed * 0.4f;
         	rightWheel = speed * 0.3f;
         }
-    */
-        /*
+
+       
           else // (abs(aimPoint.x) > centerX + 10) //TURN
           {
             float fucker = centerX;
@@ -322,15 +293,14 @@ int32_t main(int32_t argc, char **argv)
             rightWheel = speed*(0.5f + delt * 0.2f);
             leftWheel = speed*(0.5f - delt * 0.2f);
           }
-          */
-          /*
+          
           else //STRAIGHT
           {
             delt = 0;
             rightWheel = speed * 0.7f;
             leftWheel = speed * 0.7f;
-          }*/
-       
+          }
+       */
         // Send the steering and acceleration/deceleration commands.
         opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
         leftPedal.position(leftWheel);
@@ -340,20 +310,20 @@ int32_t main(int32_t argc, char **argv)
 
         // print left and right wheel values
         std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
-/*
-        if (!nogui)
+
+         if (!nogui)
         {
-          cv::Point2f arrowStart(imgLowerHalf.cols / 2.0f, imgLowerHalf.rows); // bottom center
+          cv::Point2f arrowStart(img.cols / 2.0f, img.rows);
           cv::Point2f arrowEnd = arrowStart;    
-          cv::putText(imgLowerHalf, std::string("Blue Seen: ") + (blueSeen ? "true" : "false"), cv::Point(10, 50), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
-          cv::putText(imgLowerHalf, std::string("Yellow Seen: ") + (yellowSeen ? "true" : "false"), cv::Point(10, 70), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
+          cv::putText(img, std::string("Blue Seen: ") + (blueSeen ? "true" : "false"), cv::Point(10, 50), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
+          cv::putText(img, std::string("Green Seen: ") + (greenSeen ? "true" : "false"), cv::Point(10, 70), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
           std::ostringstream aimText;
           aimText << "Aim X: " << aimPoint.x << ", Y: " << aimPoint.y;
-          cv::putText(imgLowerHalf, aimText.str(), cv::Point(10, 90), cv::FONT_HERSHEY_SIMPLEX, 0.7, cv::Scalar(0, 255, 255), 2);
+          cv::putText(img, aimText.str(), cv::Point(10, 90), cv::FONT_HERSHEY_SIMPLEX, 0.7, cv::Scalar(0, 255, 255), 2);
           
           if (leftWheel < 0.0f && rightWheel < 0.0f)
           {
-            cv::putText(imgLowerHalf, "Reverse", cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
+            cv::putText(img, "Reverse", cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
             arrowEnd = arrowStart;
           }
           else if (leftWheel > rightWheel)
@@ -369,11 +339,9 @@ int32_t main(int32_t argc, char **argv)
             arrowEnd = arrowStart + cv::Point2f(0, -100);
           }
 
-          cv::arrowedLine(imgLowerHalf, arrowStart, arrowEnd, cv::Scalar(255, 0, 0), 3, cv::LINE_AA, 0, 0.2);
-          cv::putText(imgLowerHalf, "Steering", arrowEnd + cv::Point2f(10, 0), cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 0, 0), 2);
+          cv::arrowedLine(img, arrowStart, arrowEnd, cv::Scalar(255, 0, 0), 3, cv::LINE_AA, 0, 0.2);
+          cv::putText(img, "Steering", arrowEnd + cv::Point2f(10, 0), cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 0, 0), 2);
         }
-*/
-
         if (record)
           videoWriter2.write(img);
 
