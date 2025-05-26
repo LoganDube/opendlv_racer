@@ -156,6 +156,7 @@ int32_t main(int32_t argc, char **argv)
       float leftWheel = 0.0f;
       float rightWheel = 0.0f;
   
+      bool goToBlue = false;
 
       while (od4.isRunning())
       {
@@ -238,7 +239,6 @@ int32_t main(int32_t argc, char **argv)
         constexpr float EPSILON = 1e-3f;
         bool blueSeen = (std::abs(blueCenter.x + 1.0f) > EPSILON);
         bool greenSeen = (std::abs(greenCenter.x + 1.0f) > EPSILON);
-	// bool goToBlue = false;
 
         if (greenSeen) // go towards green
         {
@@ -250,20 +250,31 @@ int32_t main(int32_t argc, char **argv)
 
         aimPoint = targetPoint;
       	
-      	/*
-      	while (goToBlue == true)
-      		aimPoint = cv::Point2f(0.0, 0.0);
-      		
-      		
-      	}
       	
       	if (elapsedSeconds == 20) {
       		goToBlue = true;
       	}
-      	*/
+      	
+        if (goToBlue == true) {
+      		targetPoint = cv::Point2f(0.0, 0.0);
+      		
+      		float kp = 1.0f;
+            	float kd = 0.5f;
+            	float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
+            	float ey = ((float(img.rows)) - float(aimPoint.y));
+            	float delt_o = delt;
+            	float delt_n = (   float(ex)   /   float(ey)   );
 
-        
-        if (greenSeen) {
+            	delt = delt_n * kp - (delt_n - delt_o) * kd;
+            	if (delt >= 1.0) delt = 1.0;
+
+            rightWheel = speed*(0.5f + delt * 0.2f);
+            leftWheel = speed*(0.5f - delt * 0.2f);
+            
+      		if (elapsedSeconds == 50) goToBlue = false;
+      	}
+      	else if (greenSeen) 
+      	{
             float kp = 1.0f;
             float kd = 0.5f;
             float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
@@ -272,10 +283,8 @@ int32_t main(int32_t argc, char **argv)
             float delt_n = (   float(ex)   /   float(ey)   );
 
             delt = delt_n * kp - (delt_n - delt_o) * kd;
-            if (delt >= 1.0){
-              delt = 1.0;
-            }
-
+            if (delt >= 1.0) delt = 1.0;
+            
             rightWheel = speed*(0.5f + delt * 0.2f);
             leftWheel = speed*(0.5f - delt * 0.2f);
         }
