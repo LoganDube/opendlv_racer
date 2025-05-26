@@ -3,6 +3,7 @@
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <chrono>
 
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
@@ -129,6 +130,9 @@ int32_t main(int32_t argc, char **argv)
   float speed = 0.0f;
   int min_gap_threshold = 50; // Minimum gap threshold for wall detection
 
+  // Start time for the 3-second forward drive logic
+  auto startTime = std::chrono::steady_clock::now();
+
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
       (0 == cmd.count("width")) || (0 == cmd.count("height")))
   {
@@ -207,7 +211,7 @@ int32_t main(int32_t argc, char **argv)
       if (record)
       {
         videoWriter.open(outputFilename, codec, fps, cv::Size(width, height), true);
-        videoWriter2.open(outputFilename2, codec, fps, cv::Size(width, height / 2), true);
+        videoWriter2.open(outputFilename2, codec, fps, cv::Size(width, height), true);
         if (!videoWriter.isOpened() || !videoWriter2.isOpened())
         {
           std::cerr << "Could not open output video files." << std::endl;
@@ -272,6 +276,12 @@ int32_t main(int32_t argc, char **argv)
 
         cv::Mat lineImg;
         cv::cvtColor(transition, lineImg, cv::COLOR_GRAY2BGR);
+
+        float leftXStart = 0.0f, leftYStart = 0.0f;
+        float leftXEnd = 0.0f, leftYEnd = 0.0f;
+        float rightXStart = 0.0f, rightYStart = 0.0f;
+        float rightXEnd = 0.0f, rightYEnd = 0.0f;
+
         for (auto line : lines)
         {
           // ignore all vertical lines
@@ -287,10 +297,61 @@ int32_t main(int32_t argc, char **argv)
             line[2] = tmpX;
             line[3] = tmpY;
           }
+          if (line[0] < img.cols / 2)
+          {
+            // left line
+            if (line[1] > leftYStart)
+            {
+              leftXStart = line[0];
+              leftYStart = line[1];
+              leftXEnd = line[2];
+              leftYEnd = line[3];
+            }
+          }
+          else
+          {
+            // right line
+            if (line[1] > rightYStart)
+            {
+              rightXStart = line[0];
+              rightYStart = line[1];
+              rightXEnd = line[2];
+              rightYEnd = line[3];
+            }
+          }
           // put the x and y coordinates of the line in the image as text
           cv::putText(lineImg, std::to_string(line[0]) + ", " + std::to_string(line[1]), cv::Point(line[0], line[1]), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
           cv::line(lineImg, cv::Point(line[0], line[1]), cv::Point(line[2], line[3]), cv::Scalar(0, 255, 0), 2);
         }
+
+        // Calculate the angle for the left and right lines with angleRight = tan^-1((leftXEnd-leftXStart)/(leftYStart-leftYEnd))
+        float angleLeft = 0.0f, angleRight = 0.0f;
+        if (leftYStart > 0.0f && leftYEnd > 0.0f)
+        {
+          angleLeft = std::atan2(leftXEnd - leftXStart, leftYStart - leftYEnd);
+        }
+        if (rightYStart > 0.0f && rightYEnd > 0.0f)
+        {
+          angleRight = std::atan2(rightXStart - rightXEnd, rightYStart - rightYEnd);
+        }
+
+        // Calculate the definiton of the two lines y = m*x+b
+        float mLeft = (leftYEnd - leftYStart) / (leftXEnd - leftXStart);
+        float bLeft = leftYStart - mLeft * leftXStart;
+        float mRight = (rightYEnd - rightYStart) / (rightXEnd - rightXStart);
+        float bRight = rightYStart - mRight * rightXStart;
+        // Draw the lines on the image
+        cv::line(lineImg, cv::Point(static_cast<int>(leftXStart), static_cast<int>(leftYStart)), cv::Point(static_cast<int>(leftXEnd), static_cast<int>(leftYEnd)), cv::Scalar(255, 0, 0), 2);
+        cv::line(lineImg, cv::Point(static_cast<int>(rightXStart), static_cast<int>(rightYStart)), cv::Point(static_cast<int>(rightXEnd), static_cast<int>(rightYEnd)), cv::Scalar(0, 0, 255), 2);
+
+        // Calculate intersection point of the two lines
+        float intersectionX = (bRight - bLeft) / (mLeft - mRight);
+        float intersectionY = mLeft * intersectionX + bLeft;
+        cv::Point2f intersectionPoint(intersectionX, intersectionY);
+        cv::circle(lineImg, cv::Point(static_cast<int>(intersectionPoint.x), static_cast<int>(intersectionPoint.y)), 5, cv::Scalar(0, 255, 255), -1);
+
+        
+
         cv::imshow("Detected Lines", lineImg);
         bool lineInBottomLeft = false;
         bool lineInBottomRight = false;
@@ -299,7 +360,6 @@ int32_t main(int32_t argc, char **argv)
         // Variables to track closest points in bottom left and bottom right
         int closestLeftY = -1, closestLeftX = -1;
         int closestRightY = -1, closestRightX = -1;
-
 
         for (const auto &line : lines)
         {
@@ -327,7 +387,6 @@ int32_t main(int32_t argc, char **argv)
               closestRightY = line[1];
               closestRightX = line[0];
             }
-
           }
 
           // Check if horizontal line is present
@@ -349,7 +408,7 @@ int32_t main(int32_t argc, char **argv)
           cv::putText(lineImg, "Right", cv::Point(closestRightX + 5, closestRightY), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 0), 1);
         }
         // The coordinates (closestLeftX, closestLeftY) and (closestRightX, closestRightY) can be used to calculate an aim point later.
-        
+
         // calculate the aim point as average x and y coordinates of the closest points
         cv::Point2f aimPoint;
         if (closestLeftY != -1 && closestRightY != -1)
@@ -362,26 +421,51 @@ int32_t main(int32_t argc, char **argv)
         cv::putText(lineImg, "lineInBottomLeft: " + std::to_string(lineInBottomLeft), cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
         cv::putText(lineImg, "lineInBottomRight: " + std::to_string(lineInBottomRight), cv::Point(10, 55), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
         cv::putText(lineImg, "horizontalLine: " + std::to_string(horizontalLinePresent), cv::Point(10, 80), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
+        cv::putText(lineImg, "angleLeft: " + std::to_string(angleLeft), cv::Point(10, 110), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
+        cv::putText(lineImg, "angleRight: " + std::to_string(angleRight), cv::Point(10, 140), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
 
+        // else if (lineInBottomLeft && horizontalLinePresent && !lineInBottomRight)
+        // {
+        //   leftWheel = 0.5f * speed;
+        //   rightWheel = 0.1f * speed;
+        // }
+        // else if (lineInBottomLeft && lineInBottomRight)
+        // {
+        //   leftWheel = 0.4f * speed;
+        //   rightWheel = 0.4f * speed;
+        // }
 
-        if (!lineInBottomLeft)
+        // Check if within the first 3 seconds
+        auto currentTime = std::chrono::steady_clock::now();
+        auto elapsedTime = std::chrono::duration_cast<std::chrono::seconds>(currentTime - startTime).count();
+        if (elapsedTime < 5)
+        {
+          leftWheel = speed * 0.5f;
+          rightWheel = speed * 0.5f;
+        }
+        else if (!lineInBottomLeft)
         {
           leftWheel = 0.2f * speed;
           rightWheel = 0.4f * speed;
         }
-
-        else if (lineInBottomLeft && horizontalLinePresent && !lineInBottomRight)
+        else if (std::fabs(angleLeft - angleRight) < 0.2f)
         {
-          leftWheel = 0.5f * speed;
-          rightWheel = 0.1f * speed;
+          leftWheel = speed * 0.5f;
+          rightWheel = speed * 0.5f;
         }
-        else if (lineInBottomLeft && lineInBottomRight)
+        else if (angleLeft < angleRight)
         {
-          leftWheel = 0.4f * speed;
-          rightWheel = 0.4f * speed;
-        } 
+          float correction = (angleRight - angleLeft) / 3.14f; // Normalize to a range of 0 to 1
+          leftWheel = speed * (1.0f - correction);
+          rightWheel = speed * (1.0f + correction);
+        }
+        else
+        {
+          float correction = (angleLeft - angleRight) / 3.14f; // Normalize to a range of 0 to 1
+          leftWheel = speed * (1.0f + correction);
+          rightWheel = speed * (1.0f - correction);
+        }
         cv::imshow("Detected Lines", lineImg);
-
 
         int scan_row = img.rows - 30; // Bottom scan line (adjust as needed)
         cv::Mat scan_line = maskWall.row(scan_row);
