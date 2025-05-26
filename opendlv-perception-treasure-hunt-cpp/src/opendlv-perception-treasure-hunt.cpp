@@ -2,15 +2,17 @@
 #include <cstdint>
 #include <iostream>
 #include <string.h>
+#include <cmath>
 #include <memory>
 #include <mutex>
-
+#include <chrono>
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/videoio.hpp>
 
 #include "cluon-complete.hpp"
 #include "opendlv-message-standard.hpp"
+
 
 cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, cv::Mat &img, const cv::Scalar &contourColor)
 {
@@ -55,6 +57,10 @@ cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, 
 
 int32_t main(int32_t argc, char **argv)
 {
+   // Get start time as microseconds since epoch
+  uint64_t startTime = cluon::time::toMicroseconds(cluon::time::now());
+
+
   int32_t retCode{1};
   auto cmd = cluon::getCommandlineArguments(argc, argv);
   bool record{false};
@@ -149,9 +155,20 @@ int32_t main(int32_t argc, char **argv)
      
       float leftWheel = 0.0f;
       float rightWheel = 0.0f;
+  
 
       while (od4.isRunning())
       {
+
+        // Current time in microseconds
+        uint64_t currentTime = cluon::time::toMicroseconds(cluon::time::now());
+
+        // Calculate elapsed microseconds and convert to seconds
+        double elapsedSecondsFloat = static_cast<double>(currentTime - startTime) / 1e6;
+	int elapsedSeconds = static_cast<int>(std::floor(elapsedSecondsFloat));
+        std::cout << "Elapsed time: " << elapsedSeconds << " seconds" << std::endl;
+
+
         cv::Mat img;
         sharedMemory->wait();
         sharedMemory->lock();
@@ -221,7 +238,7 @@ int32_t main(int32_t argc, char **argv)
         constexpr float EPSILON = 1e-3f;
         bool blueSeen = (std::abs(blueCenter.x + 1.0f) > EPSILON);
         bool greenSeen = (std::abs(greenCenter.x + 1.0f) > EPSILON);
-	
+	// bool goToBlue = false;
 
         if (greenSeen) // go towards green
         {
@@ -229,24 +246,24 @@ int32_t main(int32_t argc, char **argv)
           cv::circle(img, targetPoint, 5, cv::Scalar(0, 0, 255), -1);
           cv::putText(img, "Target Point", targetPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
         }
-        else if (blueSeen) // go towards blue
-        { 
-          targetPoint = cv::Point2f(blueCenter.x, blueCenter.y);
-          cv::circle(img, targetPoint, 5, cv::Scalar(0, 0, 255), -1);
-          cv::putText(img, "Target Point", targetPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
-        }
         
-        
+
         aimPoint = targetPoint;
-        
-        float centerX = width / 2.0f;
-        
-	// function for speed when seen
+      	
+      	/*
+      	while (goToBlue == true)
+      		aimPoint = cv::Point2f(0.0, 0.0);
+      		
+      		
+      	}
+      	
+      	if (elapsedSeconds == 20) {
+      		goToBlue = true;
+      	}
+      	*/
+
         
         if (greenSeen) {
-        	float fucker = centerX;
-            fucker ++;
-
             float kp = 1.0f;
             float kd = 0.5f;
             float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
@@ -263,44 +280,12 @@ int32_t main(int32_t argc, char **argv)
             leftWheel = speed*(0.5f - delt * 0.2f);
         }
         
-
-/*      
-	
-        else // spin left!
-        { 
-        	leftWheel = speed * 0.4f;
-        	rightWheel = speed * 0.3f;
+        else {
+        // spin wheels until green is found
+           rightWheel = speed * 0.2f;
+           leftWheel = speed * 0.0f;
         }
 
-       
-          else // (abs(aimPoint.x) > centerX + 10) //TURN
-          {
-            float fucker = centerX;
-            fucker ++;
-
-            float kp = 1.0f;
-            float kd = 0.5f;
-            float ex = ((float(imgLowerHalf.cols))/2.0f - float(aimPoint.x));
-            float ey = ((float(imgLowerHalf.rows)) - float(aimPoint.y));
-            float delt_o = delt;
-            float delt_n = (   float(ex)   /   float(ey)   );
-
-            delt = delt_n * kp - (delt_n - delt_o) * kd;
-            if (delt >= 1.0){
-              delt = 1.0;
-            }
-
-            rightWheel = speed*(0.5f + delt * 0.2f);
-            leftWheel = speed*(0.5f - delt * 0.2f);
-          }
-          
-          else //STRAIGHT
-          {
-            delt = 0;
-            rightWheel = speed * 0.7f;
-            leftWheel = speed * 0.7f;
-          }
-       */
         // Send the steering and acceleration/deceleration commands.
         opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
         leftPedal.position(leftWheel);
