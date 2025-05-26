@@ -96,6 +96,31 @@ cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, 
   return closestCenter;
 }
 
+void drawSteeringArrow(cv::Mat &img, float leftWheel, float rightWheel)
+{
+    cv::Point2f arrowStart(img.cols / 2.0f, img.rows); // bottom center
+    cv::Point2f arrowEnd = arrowStart;
+    const float epsilon = 1e-5f;
+    if (leftWheel < 0.0f && rightWheel < 0.0f)
+    {
+        cv::putText(img, "Reverse", cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
+    }
+    else if (std::abs(leftWheel + rightWheel) > epsilon)
+    {
+        arrowEnd = arrowStart + cv::Point2f((rightWheel - leftWheel) / (rightWheel + leftWheel) * 100, -100);
+    }
+    cv::arrowedLine(img, arrowStart, arrowEnd, cv::Scalar(255, 0, 0), 3, cv::LINE_AA, 0, 0.2);
+    cv::putText(img, "Steering", arrowEnd + cv::Point2f(10, 0), cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 0, 0), 2);
+}
+
+void showMainWindow(const std::string &windowName, cv::Mat &img, int window_width, int window_height)
+{
+    cv::namedWindow(windowName.c_str(), cv::WINDOW_NORMAL);
+    cv::resizeWindow(windowName.c_str(), window_width, window_height);
+    cv::imshow(windowName.c_str(), img);
+    cv::waitKey(1);
+}
+
 int32_t main(int32_t argc, char **argv)
 {
   int32_t retCode{1};
@@ -410,57 +435,18 @@ int32_t main(int32_t argc, char **argv)
 
         if (!nogui)
         {
-          cv::Point2f arrowStart(img.cols / 2.0f, img.rows); // bottom center
-          cv::Point2f arrowEnd = arrowStart;
-          std::ostringstream aimText;
-
-          if (leftWheel < 0.0f && rightWheel < 0.0f)
-          {
-            cv::putText(img, "Reverse", cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
-            arrowEnd = arrowStart;
-          }
-          else
-          {
-            arrowEnd = arrowStart + cv::Point2f((rightWheel - leftWheel) / (rightWheel + leftWheel) * 100, -100);
-          }
-
-          cv::arrowedLine(img, arrowStart, arrowEnd, cv::Scalar(255, 0, 0), 3, cv::LINE_AA, 0, 0.2);
-          cv::putText(img, "Steering", arrowEnd + cv::Point2f(10, 0), cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 0, 0), 2);
+            drawSteeringArrow(img, leftWheel, rightWheel);
         }
 
         if (record)
-          videoWriter2.write(img);
+        {
+            videoWriter2.write(img);
+        }
 
         if (verbose && !nogui)
         {
-          cv::namedWindow(sharedMemory->name().c_str(), cv::WINDOW_NORMAL);
-          cv::resizeWindow(sharedMemory->name().c_str(), window_width, window_height);
-          cv::imshow(sharedMemory->name().c_str(), img);
-          cv::waitKey(1);
+            showMainWindow(sharedMemory->name(), img, window_width, window_height);
         }
-
-        ////////////////////////////////////////////////////////////////
-        // Example for creating and sending a message to other microservices;
-        // can be removed when not needed.
-        opendlv::proxy::AngleReading ar;
-        ar.angle(123.45f);
-        od4.send(ar);
-
-        ////////////////////////////////////////////////////////////////
-        // Steering and acceleration/decelration.
-        //
-        // Uncomment the following lines to steer; range: +38deg (left) ..
-        // -38deg (right). Value groundSteeringRequest.groundSteering must be
-        // given in radians (DEG/180. * PI).
-        // opendlv::proxy::GroundSteeringRequest gsr;
-        // gsr.groundSteering(0);
-        // od4.send(gsr);
-
-        // Uncomment the following lines to accelerate/decelerate; range: +0.25
-        // (forward) .. -1.0 (backwards). Be careful!
-        // opendlv::proxy::PedalPositionRequest ppr;
-        // ppr.position(0);
-        // od4.send(ppr);
       }
     }
     retCode = 0;
