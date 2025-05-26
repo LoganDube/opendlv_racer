@@ -238,7 +238,6 @@ int32_t main(int32_t argc, char **argv)
         cv::findContours(transition, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
         // Show results
-        cv::imshow("Transition", transition);
 
         cv::Mat edges;
         cv::Canny(transition, edges, 50, 150);
@@ -248,11 +247,21 @@ int32_t main(int32_t argc, char **argv)
 
         cv::Mat lineImg;
         cv::cvtColor(transition, lineImg, cv::COLOR_GRAY2BGR);
-        for (const auto &line : lines)
+        for (auto line : lines)
         {
           // ignore all vertical lines
           if ((std::abs(line[0] - line[2]) < 10) || (line[1] < img.rows / 2) || (line[3] < img.rows / 2))
             continue;
+          // orient lines such that the start point is always has the biggest y coordinate
+          if (line[1] < line[3])
+          {
+            int tmpX = line[0];
+            int tmpY = line[1];
+            line[0] = line[2];
+            line[1] = line[3];
+            line[2] = tmpX;
+            line[3] = tmpY;
+          }
           // put the x and y coordinates of the line in the image as text
           cv::putText(lineImg, std::to_string(line[0]) + ", " + std::to_string(line[1]), cv::Point(line[0], line[1]), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
           cv::line(lineImg, cv::Point(line[0], line[1]), cv::Point(line[2], line[3]), cv::Scalar(0, 255, 0), 2);
@@ -266,12 +275,12 @@ int32_t main(int32_t argc, char **argv)
         int closestLeftY = -1, closestLeftX = -1;
         int closestRightY = -1, closestRightX = -1;
 
+
         for (const auto &line : lines)
         {
           // Check if start or end point is in bottom left corner
           bool startInBottomLeft = (line[0] < img.cols / 2) && (line[1] > 3 * img.rows / 4);
-          bool endInBottomLeft = (line[2] < img.cols / 2) && (line[3] > 3 * img.rows / 4);
-          if (startInBottomLeft || endInBottomLeft)
+          if (startInBottomLeft)
           {
             lineInBottomLeft = true;
             // Track the closest (lowest y) point in bottom left
@@ -280,17 +289,11 @@ int32_t main(int32_t argc, char **argv)
               closestLeftY = line[1];
               closestLeftX = line[0];
             }
-            if (endInBottomLeft && line[3] > closestLeftY)
-            {
-              closestLeftY = line[3];
-              closestLeftX = line[2];
-            }
           }
 
           // Check if start or end point is in bottom right corner
           bool startInBottomRight = (line[0] > img.cols / 2) && (line[1] > 3 * img.rows / 4);
-          bool endInBottomRight = (line[2] > img.cols / 2) && (line[3] > 3 * img.rows / 4);
-          if (startInBottomRight || endInBottomRight)
+          if (startInBottomRight)
           {
             lineInBottomRight = true;
             // Track the closest (lowest y) point in bottom right
@@ -299,11 +302,7 @@ int32_t main(int32_t argc, char **argv)
               closestRightY = line[1];
               closestRightX = line[0];
             }
-            if (endInBottomRight && line[3] > closestRightY)
-            {
-              closestRightY = line[3];
-              closestRightX = line[2];
-            }
+
           }
 
           // Check if horizontal line is present
@@ -355,16 +354,9 @@ int32_t main(int32_t argc, char **argv)
         {
           leftWheel = 0.4f * speed;
           rightWheel = 0.4f * speed;
-
         } 
         cv::imshow("Detected Lines", lineImg);
-        // Imshow wall mask
-        if (!nogui)
-        {
-          cv::namedWindow("Wall Mask", cv::WINDOW_NORMAL);
-          cv::resizeWindow("Wall Mask", window_width, window_height);
-          cv::imshow("Wall Mask", maskWall);
-        }
+
 
         int scan_row = img.rows - 30; // Bottom scan line (adjust as needed)
         cv::Mat scan_line = maskWall.row(scan_row);
@@ -384,7 +376,6 @@ int32_t main(int32_t argc, char **argv)
         {
           cv::circle(img, cv::Point(x, scan_row), 5, cv::Scalar(0, 0, 255), -1);
         }
-        cv::imshow("Wall Detection", img);
 
         if (wall_edges.size() == 0)
         {
