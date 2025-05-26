@@ -99,27 +99,27 @@ cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, 
 
 void drawSteeringArrow(cv::Mat &img, float leftWheel, float rightWheel)
 {
-    cv::Point2f arrowStart(img.cols / 2.0f, img.rows); // bottom center
-    cv::Point2f arrowEnd = arrowStart;
-    const float epsilon = 1e-5f;
-    if (leftWheel < 0.0f && rightWheel < 0.0f)
-    {
-        cv::putText(img, "Reverse", cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
-    }
-    else if (std::abs(leftWheel + rightWheel) > epsilon)
-    {
-        arrowEnd = arrowStart + cv::Point2f((rightWheel - leftWheel) / (rightWheel + leftWheel) * 100, -100);
-    }
-    cv::arrowedLine(img, arrowStart, arrowEnd, cv::Scalar(255, 0, 0), 3, cv::LINE_AA, 0, 0.2);
-    cv::putText(img, "Steering", arrowEnd + cv::Point2f(10, 0), cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 0, 0), 2);
+  cv::Point2f arrowStart(img.cols / 2.0f, img.rows); // bottom center
+  cv::Point2f arrowEnd = arrowStart;
+  const float epsilon = 1e-5f;
+  if (leftWheel < 0.0f && rightWheel < 0.0f)
+  {
+    cv::putText(img, "Reverse", cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
+  }
+  else if (std::abs(leftWheel + rightWheel) > epsilon)
+  {
+    arrowEnd = arrowStart + cv::Point2f((rightWheel - leftWheel) / (rightWheel + leftWheel) * 100, -100);
+  }
+  cv::arrowedLine(img, arrowStart, arrowEnd, cv::Scalar(255, 0, 0), 3, cv::LINE_AA, 0, 0.2);
+  cv::putText(img, "Steering", arrowEnd + cv::Point2f(10, 0), cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 0, 0), 2);
 }
 
 void showMainWindow(const std::string &windowName, cv::Mat &img, int window_width, int window_height)
 {
-    cv::namedWindow(windowName.c_str(), cv::WINDOW_NORMAL);
-    cv::resizeWindow(windowName.c_str(), window_width, window_height);
-    cv::imshow(windowName.c_str(), img);
-    cv::waitKey(1);
+  cv::namedWindow(windowName.c_str(), cv::WINDOW_NORMAL);
+  cv::resizeWindow(windowName.c_str(), window_width, window_height);
+  cv::imshow(windowName.c_str(), img);
+  cv::waitKey(1);
 }
 
 int32_t main(int32_t argc, char **argv)
@@ -129,9 +129,11 @@ int32_t main(int32_t argc, char **argv)
   bool record{false};
   float speed = 0.0f;
   int min_gap_threshold = 50; // Minimum gap threshold for wall detection
+  bool goalReached = false;
 
   // Start time for the 3-second forward drive logic
   auto startTime = std::chrono::steady_clock::now();
+  auto turnTime = std::chrono::steady_clock::now();
 
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
       (0 == cmd.count("width")) || (0 == cmd.count("height")))
@@ -350,8 +352,6 @@ int32_t main(int32_t argc, char **argv)
         cv::Point2f intersectionPoint(intersectionX, intersectionY);
         cv::circle(lineImg, cv::Point(static_cast<int>(intersectionPoint.x), static_cast<int>(intersectionPoint.y)), 5, cv::Scalar(0, 255, 255), -1);
 
-        
-
         cv::imshow("Detected Lines", lineImg);
         bool lineInBottomLeft = false;
         bool lineInBottomRight = false;
@@ -360,6 +360,29 @@ int32_t main(int32_t argc, char **argv)
         // Variables to track closest points in bottom left and bottom right
         int closestLeftY = -1, closestLeftX = -1;
         int closestRightY = -1, closestRightX = -1;
+
+        cv::Mat hsvBlue, blueGoal;
+        cv::cvtColor(img, hsvBlue, cv::COLOR_BGR2HSV);
+        cv::inRange(hsvBlue, cv::Scalar(95, 220, 189), cv::Scalar(108, 255, 247), blueGoal);
+
+        std::vector<std::vector<cv::Point>> contours1;
+        cv::findContours(blueGoal, contours1, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+        cv::Rect boundingBox;
+
+        for (const auto &contour : contours1)
+        {
+          cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, cv::Scalar(0,0,255), 2);
+          boundingBox = cv::boundingRect(contour);
+          std::cout << "Width: " << boundingBox.width << std::endl;
+          std::cout << "Height: " << boundingBox.height << std::endl;
+          intersectionX = (boundingBox.x + boundingBox.width / 2.0f);
+          std::cout << "Bounding Box Size: " << boundingBox.width * boundingBox.height << std::endl;
+
+          if ((boundingBox.y > img.rows / 4) && boundingBox.width * boundingBox.height > 15000)
+          {
+            goalReached = true;
+          }
+        }
 
         for (const auto &line : lines)
         {
@@ -411,10 +434,16 @@ int32_t main(int32_t argc, char **argv)
 
         // calculate the aim point as average x and y coordinates of the closest points
         cv::Point2f aimPoint;
-        if (closestLeftY != -1 && closestRightY != -1)
+        bool haveAimPoint = false;
+
+        if (!lineInBottomLeft || !lineInBottomRight)
         {
-          aimPoint.x = (closestLeftX + closestRightX) / 2.0f;
-          aimPoint.y = (closestLeftY + closestRightY) / 2.0f;
+          haveAimPoint = false;
+        }
+        else
+        {
+          // Calculate the average of the closest points
+          haveAimPoint = true;
         }
 
         // put results of lineInBottomLeft etc in the image
@@ -423,47 +452,54 @@ int32_t main(int32_t argc, char **argv)
         cv::putText(lineImg, "horizontalLine: " + std::to_string(horizontalLinePresent), cv::Point(10, 80), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
         cv::putText(lineImg, "angleLeft: " + std::to_string(angleLeft), cv::Point(10, 110), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
         cv::putText(lineImg, "angleRight: " + std::to_string(angleRight), cv::Point(10, 140), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
+        cv::putText(lineImg, "We have Aimpoint: " + std::to_string(haveAimPoint), cv::Point(10, 170), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
+        cv::putText(lineImg, "Aimpoint X:" + std::to_string(intersectionX), cv::Point(10, 200), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
+        cv::putText(lineImg, "AimPoint Y" + std::to_string(intersectionY), cv::Point(10, 230), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 255), 1);
 
-        // else if (lineInBottomLeft && horizontalLinePresent && !lineInBottomRight)
-        // {
-        //   leftWheel = 0.5f * speed;
-        //   rightWheel = 0.1f * speed;
-        // }
-        // else if (lineInBottomLeft && lineInBottomRight)
-        // {
-        //   leftWheel = 0.4f * speed;
-        //   rightWheel = 0.4f * speed;
-        // }
-
-        // Check if within the first 3 seconds
+        // --- Improved centering logic ---
         auto currentTime = std::chrono::steady_clock::now();
         auto elapsedTime = std::chrono::duration_cast<std::chrono::seconds>(currentTime - startTime).count();
-        if (elapsedTime < 5)
+        if (goalReached)
+        {
+          std::cout << "Goal reached! Stopping the car." << std::endl;
+          leftWheel = 0.5f;
+          rightWheel = 0.5f;
+          continue; // Skip the rest of the loop if goal is reached
+        }
+
+        else if (elapsedTime < 5)
         {
           leftWheel = speed * 0.5f;
           rightWheel = speed * 0.5f;
         }
         else if (!lineInBottomLeft)
         {
-          leftWheel = 0.2f * speed;
+          turnTime = std::chrono::steady_clock::now();
+          leftWheel = 0.3f * speed;
           rightWheel = 0.4f * speed;
         }
-        else if (std::fabs(angleLeft - angleRight) < 0.2f)
+        else if (horizontalLinePresent && !lineInBottomRight)
         {
-          leftWheel = speed * 0.5f;
-          rightWheel = speed * 0.5f;
+          leftWheel = 0.4f * speed;
+          rightWheel = 0.3f * speed;
         }
-        else if (angleLeft < angleRight)
+        else if (haveAimPoint)
         {
-          float correction = (angleRight - angleLeft) / 3.14f; // Normalize to a range of 0 to 1
-          leftWheel = speed * (1.0f - correction);
-          rightWheel = speed * (1.0f + correction);
+          // Calculate error: aimPoint.x - center of image
+          float centerX = img.cols / 2.0f;
+          std::cout << "Image Cols: " << img.cols << std::endl;
+
+          float error = (intersectionX - centerX) / centerX; // -1 (far left) to +1 (far right)
+          float kP = 0.4f;                                   // Proportional gain, tune as needed
+          float correction = kP * error;
+          leftWheel = speed * (0.5f + correction);
+          rightWheel = speed * (0.5f - correction);
         }
         else
         {
-          float correction = (angleLeft - angleRight) / 3.14f; // Normalize to a range of 0 to 1
-          leftWheel = speed * (1.0f + correction);
-          rightWheel = speed * (1.0f - correction);
+          // If no lines detected, stop the car
+          leftWheel = 0.5f;
+          rightWheel = 0.5f;
         }
         cv::imshow("Detected Lines", lineImg);
 
@@ -505,7 +541,6 @@ int32_t main(int32_t argc, char **argv)
           std::cout << "front = " << front << ", rear = " << rear
                     << ", left = " << left << ", right = " << right << std::endl;
         }
-        // Aim Point Model
 
         // Send the steering and acceleration/deceleration commands.
         opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
@@ -519,17 +554,17 @@ int32_t main(int32_t argc, char **argv)
 
         if (!nogui)
         {
-            drawSteeringArrow(img, leftWheel, rightWheel);
+          drawSteeringArrow(img, leftWheel, rightWheel);
         }
 
         if (record)
         {
-            videoWriter2.write(img);
+          videoWriter2.write(lineImg);
         }
 
         if (verbose && !nogui)
         {
-            showMainWindow(sharedMemory->name(), img, window_width, window_height);
+          showMainWindow(sharedMemory->name(), img, window_width, window_height);
         }
       }
     }
