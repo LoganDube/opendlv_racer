@@ -378,7 +378,7 @@ int32_t main(int32_t argc, char **argv)
           intersectionX = (boundingBox.x + boundingBox.width / 2.0f);
           std::cout << "Bounding Box Size: " << boundingBox.width * boundingBox.height << std::endl;
 
-          if ((boundingBox.y > img.rows / 4) && boundingBox.width * boundingBox.height > 15000 && ((boundingBox.x + boundingBox.width) < img.cols / 2))
+          if ((boundingBox.y > (img.rows * 5) / 6) && boundingBox.width * boundingBox.height > 5000 )
           {
             goalReached = true;
           }
@@ -482,24 +482,27 @@ int32_t main(int32_t argc, char **argv)
         {
 
           float centerX = img.cols / 2.0f;
-          std::cout << "We are now positioning ourself to the goal: " << std::endl;
 
           // Use center of first contour in contours1 instead of intersectionX
           cv::Rect firstBoundingBox = cv::boundingRect(contours1[0]);
           cv::drawContours(lineImg, contours1, 0, cv::Scalar(0, 0, 255), 2);
-          if (firstBoundingBox.width * firstBoundingBox.height > 15000)
+          if (firstBoundingBox.x < img.cols / 2)
           {
             float contourCenterX = firstBoundingBox.x + firstBoundingBox.width / 2.0f;
             // draw contourCenterX on the image
-            cv::circle(lineImg, cv::Point(static_cast<int>(contourCenterX), static_cast<int>(img.rows / 2)), 5, cv::Scalar(0, 255, 0), -1);
+            cv::circle(lineImg, cv::Point(static_cast<int>(contourCenterX), static_cast<int>(img.rows / 2)), 5, cv::Scalar(10, 100, 20), -1);
             // print debug statement
             float error = (contourCenterX - centerX) / centerX; // -1 (far left) to +1 (far right)
             float kP = 0.4f;                                    // Proportional gain, tune as needed
             float correction = kP * error;
             leftWheel = speed * (0.5f + correction);
             rightWheel = speed * (0.5f - correction);
+          }
+          else
+          {
+
             leftWheel = speed * 0.5f;
-            rightWheel = speed * 0.2f;
+            rightWheel = speed * 0.35f;
           }
         }
         else if ((horizontalLinePresent && !lineInBottomRight) || (lineInBottomRight && fabs(angleRight) > 1.2) || (angleLeft > 1.2))
