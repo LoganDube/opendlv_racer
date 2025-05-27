@@ -66,6 +66,9 @@ int32_t main(int32_t argc, char **argv)
   bool record{false};
   float speed = 0.0f;
   float delt = 0.0f;
+  
+  enum State {FORWARD, TURN_RIGHT, STOP, TARGET_FOUND, ARRIVAL};
+  State currentState = FORWARD;
 
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
       (0 == cmd.count("width")) || (0 == cmd.count("height")))
@@ -108,8 +111,8 @@ int32_t main(int32_t argc, char **argv)
       cluon::OD4Session od4{static_cast<uint16_t>(std::stoi(cmd["cid"]))};
 
       std::mutex distancesMutex;
-      float front{0}, rear{0}, left{0}, right{0};
-      auto onDistance = [&distancesMutex, &front, &rear, &left, &right](cluon::data::Envelope &&env)
+      float front{0}, rear{0}, left{0}, right{0}, front_us{0};
+      auto onDistance = [&distancesMutex, &front, &rear, &left, &right, &front_us](cluon::data::Envelope &&env)
       {
         auto senderStamp = env.senderStamp();
         opendlv::proxy::DistanceReading dr = cluon::extractMessage<opendlv::proxy::DistanceReading>(std::move(env));
@@ -127,6 +130,9 @@ int32_t main(int32_t argc, char **argv)
           break;
         case 3:
           right = dr.distance();
+          break;
+        case 6:
+          front_us = dr.distance();
           break;
         }
       };
@@ -156,11 +162,12 @@ int32_t main(int32_t argc, char **argv)
       float leftWheel = 0.0f;
       float rightWheel = 0.0f;
   
-      bool goToBlue = false;
+      // bool goToBlue = false;
 
       while (od4.isRunning())
       {
-
+      
+	cv::Mat img, imgLowerQuarter;
         // Current time in microseconds
         uint64_t currentTime = cluon::time::toMicroseconds(cluon::time::now());
 
@@ -169,18 +176,19 @@ int32_t main(int32_t argc, char **argv)
 	int elapsedSeconds = static_cast<int>(std::floor(elapsedSecondsFloat));
         std::cout << "Elapsed time: " << elapsedSeconds << " seconds" << std::endl;
 
-
-        cv::Mat img;
         sharedMemory->wait();
         sharedMemory->lock();
         {
           cv::Mat wrapped(height, width, CV_8UC3, sharedMemory->data());
           img = wrapped.clone();
+          imgLowerQuarter = img(cv::Rect(0, height / 4, width, height / 4)).clone();
         }
         sharedMemory->unlock();
 
         if (record)
           videoWriter.write(img);
+	
+	std::cout << imgLowerQuarter << std::endl;
 
         cv::Mat hsvBlue, blueSquare, hsvGreen, greenSquare;
         cv::cvtColor(img, hsvBlue, cv::COLOR_BGR2HSV);
@@ -214,15 +222,7 @@ int32_t main(int32_t argc, char **argv)
         std::vector<std::vector<cv::Point>> greenContours, blueContours;
         cv::findContours(greenSquare, greenContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
         cv::findContours(blueSquare, blueContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-	/*
-	for (const auto &contour : greenContours) {
-		cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, cv::Scalar(0, 0, 255), 2);
-	}
-	
-	for (const auto &contour : blueContours) {
-		cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, cv::Scalar(0, 255, 0), 2);
-	}
-	*/
+
         cv::Point2f blueCenter = filterContours(blueContours, img, cv::Scalar(0, 0, 255));
         cv::Point2f greenCenter = filterContours(greenContours, img, cv::Scalar(0, 0, 255));
 	
@@ -231,8 +231,8 @@ int32_t main(int32_t argc, char **argv)
 	
         {
           std::lock_guard<std::mutex> lck(distancesMutex);
-          //std::cout << "front = " << front << ", rear = " << rear
-                    //<< ", left = " << left << ", right = " << right << std::endl;
+          //std::cout << "front = " << front << ", front_us = " << front_us
+                    //<< ", left_front = " << left << ", right_front = " << right << std::endl;
         }
         // Aim Point Model
 
@@ -240,68 +240,23 @@ int32_t main(int32_t argc, char **argv)
         bool blueSeen = (std::abs(blueCenter.x + 1.0f) > EPSILON);
         bool greenSeen = (std::abs(greenCenter.x + 1.0f) > EPSILON);
 
-        if (greenSeen) // go towards green
+
+        if (greenSeen) // detect green
         {
           targetPoint = cv::Point2f(greenCenter.x, greenCenter.y);
           cv::circle(img, targetPoint, 5, cv::Scalar(0, 0, 255), -1);
           cv::putText(img, "Target Point", targetPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
         }
         
+        
 
         aimPoint = targetPoint;
       	
-      	
+      	/*
       	if (elapsedSeconds == 20) {
       		goToBlue = true;
       	}
-      	
-        if (goToBlue == true) {
-      		targetPoint = cv::Point2f(0.0, 0.0);
-      		
-      		float kp = 1.0f;
-            	float kd = 0.5f;
-            	float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
-            	float ey = ((float(img.rows)) - float(aimPoint.y));
-            	float delt_o = delt;
-            	float delt_n = (   float(ex)   /   float(ey)   );
-
-            	delt = delt_n * kp - (delt_n - delt_o) * kd;
-            	if (delt >= 1.0) delt = 1.0;
-
-            rightWheel = speed*(0.5f + delt * 0.2f);
-            leftWheel = speed*(0.5f - delt * 0.2f);
-            
-      		if (elapsedSeconds == 50) goToBlue = false;
-      	}
-      	else if (greenSeen) 
-      	{
-            float kp = 1.0f;
-            float kd = 0.5f;
-            float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
-            float ey = ((float(img.rows)) - float(aimPoint.y));
-            float delt_o = delt;
-            float delt_n = (   float(ex)   /   float(ey)   );
-
-            delt = delt_n * kp - (delt_n - delt_o) * kd;
-            if (delt >= 1.0) delt = 1.0;
-            
-            rightWheel = speed*(0.5f + delt * 0.2f);
-            leftWheel = speed*(0.5f - delt * 0.2f);
-        }
-        
-        else {
-        // spin wheels until green is found
-           rightWheel = speed * 0.2f;
-           leftWheel = speed * 0.0f;
-        }
-
-        // Send the steering and acceleration/deceleration commands.
-        opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
-        leftPedal.position(leftWheel);
-        rightPedal.position(rightWheel);
-        od4.send(leftPedal, cluon::time::now(),0);
-        od4.send(rightPedal, cluon::time::now(),1);
-
+      */
         // print left and right wheel values
         std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
 
@@ -347,6 +302,81 @@ int32_t main(int32_t argc, char **argv)
           cv::waitKey(1);
         }
 
+	// float WALL_DIST = 0.31f;
+	float front_us_threshold = 1.0f;	
+
+	switch (currentState) {
+	  case TARGET_FOUND: {
+	    float kp = 1.0f;
+            float kd = 0.5f;
+            float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
+            float ey = ((float(img.rows)) - float(aimPoint.y));
+            float delt_o = delt;
+            float delt_n = (   float(ex)   /   float(ey)   );
+
+            delt = delt_n * kp - (delt_n - delt_o) * kd;
+            if (delt >= 1.0) delt = 1.0;
+            
+            rightWheel = speed*(0.5f + delt * 0.2f);
+            leftWheel = speed*(0.5f - delt * 0.2f);
+            
+            /*
+            if (targetPoint.y < imgLowerQuarter.rows.y) {
+            	currentState = STOP;
+            }
+            */
+	    break;
+	  }
+	  
+	  case ARRIVAL: {
+	  	leftWheel = 2.0f;
+	  	rightWheel = -2.0f;
+	  }
+	
+	  case FORWARD: {
+	  
+	  	if (front_us < front_us_threshold) {
+	  		currentState = TURN_RIGHT;
+	  	}
+	  	else if (greenSeen) {
+	  	    currentState = TARGET_FOUND;
+	  	    break;
+	  	}
+	  	    
+	  	else {
+	  	 leftWheel = speed;
+	  	 rightWheel = speed;
+	  	}
+	  break;
+	  }
+	  case TURN_RIGHT: {
+	  	leftWheel = speed * 0.5f;
+	  	rightWheel = speed * -0.5f;
+	  	std::cout << "Turning Right" << std::endl;
+	  	if (front_us > front_us_threshold) {
+	  		currentState = FORWARD;
+	  	}
+	  	break;
+	  }
+	  
+	  case STOP: {
+	  	leftWheel = 0.0f;
+	  	rightWheel = 0.0f;
+	  	std::cout << "Stopping" << std::endl;
+	  	break;
+	  }
+	}
+	
+	std::cout << "currentState = " << currentState << std::endl;
+	
+	// Send the steering and acceleration/deceleration commands.
+        opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
+        leftPedal.position(leftWheel);
+        rightPedal.position(rightWheel);
+        od4.send(leftPedal, cluon::time::now(),0);
+        od4.send(rightPedal, cluon::time::now(),1);
+
+	
         ////////////////////////////////////////////////////////////////
         // Example for creating and sending a message to other microservices;
         // can be removed when not needed.
