@@ -37,7 +37,7 @@ cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, 
     cv::Scalar color;
 
 	closestCenter = cv::Point2f(boundingBox.x + boundingBox.width / 2.0f,
-                                    boundingBox.y + boundingBox.height / 2.0f);
+                                    boundingBox.y);
 
       // Prepare the text to display
       std::ostringstream text;
@@ -61,7 +61,7 @@ int32_t main(int32_t argc, char **argv)
   auto cmd = cluon::getCommandlineArguments(argc, argv);
   bool record{false};
   float speed = 0.0f;
-  enum State { FORWARD, TURN_LEFT, TURN_RIGHT, TARGET_FOUND, STOP }; // ARRIVAL
+  enum State {FORWARD, TURN_LEFT, TURN_RIGHT, TARGET_FOUND, STOP }; // ARRIVAL
   State currentState = FORWARD;
 
   float front_old = 0.0f;
@@ -196,9 +196,9 @@ int32_t main(int32_t argc, char **argv)
           std::lock_guard<std::mutex> lck(distancesMutex);
           // Use the distances from the sensors
           
-          std::cout << "Distances: front = " << front << ", left_front = " << left_front
+          std::cout << "front_us = " << front_us << ", left_front = " << left_front
                     << ", right_front = " << right_front
-                    << ", front_us = " << front_us <<  std::endl;
+                    << ", front = " << front <<  std::endl;
 
           // std::cout << "front = " << front << ", rear = " << rear
           //           << ", left_front = " << left_front << ", left_rear = " << left_rear
@@ -284,73 +284,99 @@ int32_t main(int32_t argc, char **argv)
 
         aimPoint = targetPoint;
       	
-        float WALL_DIST = 0.31f;
-        float front_us_threshold = 1.5f; // Threshold for front ultrasonic sensor
+        float WALL_DIST = 0.3f;
+        float front_us_threshold = 0.35f; // Threshold for front ultrasonic sensor
 
         if(front >= front_old){
-            front = 0.0f;
+            front = 0.5f;
         }
         if(rear >= rear_old){
-            rear = 0.0f;
+            rear = 0.5f;
             
         }
         if(left_front >= left_old){
-            left_front = 0.0f;
+            left_front = 0.5f;
         }
         if(right_front >= right_old){
-            right_front = 0.0f;
+            right_front = 0.5f;
         }
         
 
         switch (currentState) {
           case TARGET_FOUND: {
-              float kp = 1.0f;
-                    float kd = 0.5f;
-                    float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
-                    float ey = ((float(img.rows)) - float(aimPoint.y));
-                    float delt_o = delt;
-                    float delt_n = (   float(ex)   /   float(ey)   );
+              if (blueSeen) {
+                  std::cout << "Blue target found at: " << blueCenter << std::endl;
+        
+                  float kp = 1.0f;
+                  float kd = 0.5f;
+                  float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
+                  float ey = ((float(img.rows)) - float(aimPoint.y));
+                  float delt_o = delt;
+                  float delt_n = (   float(ex)   /   float(ey)   );
 
-                    delt = delt_n * kp - (delt_n - delt_o) * kd;
-                    if (delt >= 1.0) delt = 1.0;
-                    
-                    rightWheel = speed*(0.5f + delt * 0.2f);
-                    leftWheel = speed*(0.5f - delt * 0.2f);
-                    
-                    /*
-                    if (targetPoint.y < imgLowerQuarter.rows.y) {
-                      currentState = STOP;
-                    }
-                    */
+                  delt = delt_n * kp - (delt_n - delt_o) * kd;
+                  if (delt >= 1.0) delt = 1.0;
+                  
+                  rightWheel = speed*(0.5f + delt * 0.2f);
+                  leftWheel = speed*(0.5f - delt * 0.2f);
+                  
+                  if (targetPoint.y > (img.rows *5) / 6) {
+                  currentState = STOP;
+                  std::cout << "Target reached, stopping." << std::endl;
+                  } 
+                  
+                  if(front_us <= front_us_threshold){
+                  // If the front ultrasonic sensor detects a wall, stop
+                    std::cout << "Wall detected by front ultrasonic sensor." << std::endl;
+                    currentState = STOP;
+                    std::cout << "Turning left" << std::endl;
+                    currentState = TURN_LEFT;
+                  } else if (left_front < WALL_DIST){
+                    std::cout << "Wall detected on the left side." << std::endl;
+                    // If the left front sensor detects a wall, turn right
+                    currentState = TURN_RIGHT;
+                  } else if (right_front < WALL_DIST){
+                    std::cout << "Wall detected on the right side." << std::endl;
+                    // If the right front sensor detects a wall, turn left
+                    currentState = TURN_LEFT;
+                  }
+              } else {
+                std::cout << "Blue target not found, continuing search." << std::endl;
+                currentState = FORWARD; // Continue searching for blue target
+              }
+
               break;
             }
-          case FORWARD:{
-            if (front_us < front_us_threshold) {
-                // Wall ahead, can't go forward!
-                currentState = TURN_RIGHT;
-              }
-              else if (blueSeen){
-                currentState = TARGET_FOUND;
-                break;
-              }
-
-              else if (left_front > WALL_DIST && right_front >= WALL_DIST) {
-                // No wall on left
-                currentState = TURN_LEFT;
-
-              } else {
-                // Wall on left, path ahead is clear: keep moving forward
-                leftWheel = speed;
-                rightWheel = speed;
+        case FORWARD:{
+            leftWheel = speed * 0.5f;
+            rightWheel = speed * 0.5f;
+            std::cout << "Moving forward" << std::endl;
+            
+            if (blueSeen){
+              currentState = TARGET_FOUND;
+            } else if(front_us <= front_us_threshold){
+              // If the front ultrasonic sensor detects a wall, stop
+              std::cout << "Wall detected by front ultrasonic sensor." << std::endl;
+              currentState = STOP;
+              std::cout << "Turning left" << std::endl;
+              currentState = TURN_LEFT;
+            } else if (left_front < WALL_DIST){
+              std::cout << "Wall detected on the left side." << std::endl;
+              // If the left front sensor detects a wall, turn right
+              currentState = TURN_RIGHT;
+            } else if (right_front < WALL_DIST){
+              std::cout << "Wall detected on the right side." << std::endl;
+              // If the right front sensor detects a wall, turn left
+              currentState = TURN_LEFT;
             }
             break;
-          }
+            }
 
         case TURN_LEFT:{
             leftWheel = -speed * 0.5f;
             rightWheel = speed * 0.5f;
             std::cout << "Turning left" << std::endl;
-            if (front_us > front_us_threshold) {
+            if (front_us > 3.0f) {
               // Wall ahead, can't turn left!
               currentState = STOP;
 
@@ -365,7 +391,7 @@ int32_t main(int32_t argc, char **argv)
             leftWheel = speed * 0.5f;
             rightWheel = -speed * 0.5f;
             std::cout << "Turning right" << std::endl;
-            if (front_us > front_us_threshold) {
+            if (front_us > 3.0f) {
               // Wall ahead, can't turn right!
               currentState = STOP;
 
