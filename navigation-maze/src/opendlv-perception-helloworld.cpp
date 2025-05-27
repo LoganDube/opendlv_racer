@@ -371,14 +371,14 @@ int32_t main(int32_t argc, char **argv)
 
         for (const auto &contour : contours1)
         {
-          cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, cv::Scalar(0,0,255), 2);
+          cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, cv::Scalar(0, 0, 255), 2);
           boundingBox = cv::boundingRect(contour);
           std::cout << "Width: " << boundingBox.width << std::endl;
           std::cout << "Height: " << boundingBox.height << std::endl;
           intersectionX = (boundingBox.x + boundingBox.width / 2.0f);
           std::cout << "Bounding Box Size: " << boundingBox.width * boundingBox.height << std::endl;
 
-          if ((boundingBox.y > img.rows / 4) && boundingBox.width * boundingBox.height > 15000)
+          if ((boundingBox.y > img.rows / 4) && boundingBox.width * boundingBox.height > 15000 && ((boundingBox.x + boundingBox.width) < img.cols / 2))
           {
             goalReached = true;
           }
@@ -478,11 +478,36 @@ int32_t main(int32_t argc, char **argv)
           leftWheel = 0.3f * speed;
           rightWheel = 0.4f * speed;
         }
-        else if (horizontalLinePresent && !lineInBottomRight)
+        else if ((contours1.size() > 0))
+        {
+
+          float centerX = img.cols / 2.0f;
+          std::cout << "We are now positioning ourself to the goal: " << std::endl;
+
+          // Use center of first contour in contours1 instead of intersectionX
+          cv::Rect firstBoundingBox = cv::boundingRect(contours1[0]);
+          cv::drawContours(lineImg, contours1, 0, cv::Scalar(0, 0, 255), 2);
+          if (firstBoundingBox.width * firstBoundingBox.height > 15000)
+          {
+            float contourCenterX = firstBoundingBox.x + firstBoundingBox.width / 2.0f;
+            // draw contourCenterX on the image
+            cv::circle(lineImg, cv::Point(static_cast<int>(contourCenterX), static_cast<int>(img.rows / 2)), 5, cv::Scalar(0, 255, 0), -1);
+            // print debug statement
+            float error = (contourCenterX - centerX) / centerX; // -1 (far left) to +1 (far right)
+            float kP = 0.4f;                                    // Proportional gain, tune as needed
+            float correction = kP * error;
+            leftWheel = speed * (0.5f + correction);
+            rightWheel = speed * (0.5f - correction);
+            leftWheel = speed * 0.5f;
+            rightWheel = speed * 0.2f;
+          }
+        }
+        else if ((horizontalLinePresent && !lineInBottomRight) || (lineInBottomRight && fabs(angleRight) > 1.2) || (angleLeft > 1.2))
         {
           leftWheel = 0.4f * speed;
-          rightWheel = 0.3f * speed;
+          rightWheel = 0.2f * speed;
         }
+
         else if (haveAimPoint)
         {
           // Calculate error: aimPoint.x - center of image
@@ -544,6 +569,10 @@ int32_t main(int32_t argc, char **argv)
 
         // Send the steering and acceleration/deceleration commands.
         opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
+        if (!std::isfinite(leftWheel))
+          leftWheel = 0.1f;
+        if (!std::isfinite(rightWheel))
+          rightWheel = 0.1f;
         leftPedal.position(leftWheel);
         rightPedal.position(rightWheel);
         od4.send(leftPedal, cluon::time::now(), 0);
