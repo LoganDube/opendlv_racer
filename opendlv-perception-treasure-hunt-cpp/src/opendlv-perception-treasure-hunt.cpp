@@ -67,6 +67,8 @@ int32_t main(int32_t argc, char **argv)
   bool record{false};
   float speed = 0.0f;
   float delt = 0.0f;
+  int returnTime = 60;
+  int celebrationTime = 0;
   
   enum State {FORWARD, TURN_RIGHT, STOP, TARGET_FOUND, ARRIVAL, GO_TO_BLUE};
   State currentState = FORWARD;
@@ -291,95 +293,86 @@ int32_t main(int32_t argc, char **argv)
           cv::waitKey(1);
         }
 
-	// float WALL_DIST = 0.31f;
-	float front_us_threshold = 1.0f;	
+
+	float front_us_threshold = 0.35f;	
 	opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
 	
 	switch (currentState) {
 	  case TARGET_FOUND: {
-	    float kp = 1.0f;
-            float kd = 0.5f;
-            float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
-            float ey = ((float(img.rows)) - float(aimPoint.y));
-            float delt_o = delt;
-            float delt_n = (   float(ex)   /   float(ey)   );
+	    if  (elapsedSeconds == returnTime) currentState = GO_TO_BLUE;
+	    
+	    // else if (front_us < front_us_threshold) currentState = TURN_RIGHT;
+	    
+	    else {
+		    float kp = 1.0f;
+		    float kd = 0.5f;
+		    float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
+		    float ey = ((float(img.rows)) - float(aimPoint.y));
+		    float delt_o = delt;
+		    float delt_n = (   float(ex)   /   float(ey)   );
 
-            delt = delt_n * kp - (delt_n - delt_o) * kd;
-            if (delt >= 1.0) delt = 1.0;
-            
-            rightWheel = speed*(0.5f + delt * 0.2f);
-            leftWheel = speed*(0.5f - delt * 0.2f);
-            
-            
-            if (targetPoint.y > (img.rows *5) / 6) {
-            	currentState = ARRIVAL;
+		    delt = delt_n * kp - (delt_n - delt_o) * kd;
+		    if (delt >= 1.0) delt = 1.0;
+		    
+		    rightWheel = speed*(0.5f + delt * 0.2f);
+		    leftWheel = speed*(0.5f - delt * 0.2f);
+		    
+		    
+		    if (targetPoint.y > (img.rows *5) / 6) currentState = ARRIVAL;
             }
-            
 	    break;
 	  }
 	  
 	  case ARRIVAL: {
-	  	  // Rotate left
-		    leftWheel = 5.0f;
-		    rightWheel = -5.0f;
-
-		    leftPedal.position(leftWheel);
-		    rightPedal.position(rightWheel);
-		    od4.send(leftPedal, cluon::time::now(), 0);
-		    od4.send(rightPedal, cluon::time::now(), 1);
-		    std::cout << "left" << std::endl;
-		    
-		    std::this_thread::sleep_for(std::chrono::seconds(2));
-		   
-		   
-		    // Rotate right
-		    leftWheel = -5.0f;
-		    rightWheel = 5.0f;
-
-		    leftPedal.position(leftWheel);
-		    rightPedal.position(rightWheel);
-		    od4.send(leftPedal, cluon::time::now(), 0);
-		    od4.send(rightPedal, cluon::time::now(), 1);
-		    std::cout << "right" << std::endl;
-
-		    // Wait 1 second while rotating right
-		    std::this_thread::sleep_for(std::chrono::seconds(2));
- 
-		    std::cout << "forward" << std::endl;
-		    currentState = FORWARD;
-	 	    
-		    break;
+	  	std::cout << celebrationTime << std::endl;
+	  	 if (elapsedSeconds >= returnTime) currentState = GO_TO_BLUE; 	    
+	  	 
+	  	 if (celebrationTime <= 5) {
+	  	 	leftWheel = 1.0f;
+	  	 	rightWheel = -1.0f;
+	  	 	celebrationTime++;
+	  	 	std::cout << "left" << std::endl;
+	  	 }
+	  	 
+	  	 else if (celebrationTime <= 10) {
+	  	 	leftWheel = -1.0f;
+	  	 	rightWheel = 1.0f;
+	  	 	celebrationTime++;
+	  	 	std::cout << "right" << std::endl;
+	  	 }
+	  	 else {
+	  	 	celebrationTime = 0;
+	  	 	currentState = FORWARD;	
+	  	 	std::cout << "forward" << std::endl;
+	  	 }
+	  	 break;
 	  }
 	
 	  case FORWARD: {
-	  	if  (elapsedSeconds == 5) {
-	  	 	currentState = STOP;
-	  	 	break;
-	  	}
-	  	else if (front_us < front_us_threshold) {
-	  		currentState = TURN_RIGHT;
-	  	}
-	  	else if (greenSeen) {
-	  	    currentState = TARGET_FOUND;
-	  	    break;
-	  	}
-	  	    
+	  	if  (elapsedSeconds == returnTime) currentState = GO_TO_BLUE;
+	  	
+	  	else if (front_us < front_us_threshold) currentState = TURN_RIGHT;
+	  	
+	  	else if (greenSeen) currentState = TARGET_FOUND;
+
 	  	else {
 	  	 leftWheel = speed;
 	  	 rightWheel = speed;
 	  	}
-	  break;
+	  	
+	  	break;
 	  }
+	  
 	  case TURN_RIGHT: {
-	  	leftWheel = speed * 0.5f;
-	  	rightWheel = speed * -0.5f;
+	  	leftWheel = speed * 0.2f;
+	  	rightWheel = speed * -0.2f;
 	  	std::cout << "Turning Right" << std::endl;
-	  	if (front_us > front_us_threshold) {
-	  		currentState = FORWARD;
-	  	}
+	  	
+	  	if (front_us > front_us_threshold) currentState = FORWARD;
 	  	break;
 	  }
 	  case GO_TO_BLUE: {
+	  	currentState = FORWARD;
 	  	break;
 	  }
 	  case STOP: {
