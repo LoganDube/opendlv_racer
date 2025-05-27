@@ -1,5 +1,6 @@
 // [Unchanged headers and includes]
 #include <cstdint>
+#include <chrono>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -125,7 +126,14 @@ int32_t main(int32_t argc, char **argv)
   auto cmd = cluon::getCommandlineArguments(argc, argv);
   bool record{false};
   float speed = 0.0f;
-  float delt = 0.0f;
+  enum State { FORWARD, TURN_LEFT, TURN_RIGHT, STOP };
+  State currentState = FORWARD;
+
+  float front_old = 0.0f;
+  float rear_old = 0.0f;
+  float left_old = 0.0f;
+  float right_old = 0.0f;
+  //float delt = 0.0f;
 
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
       (0 == cmd.count("width")) || (0 == cmd.count("height")))
@@ -166,10 +174,10 @@ int32_t main(int32_t argc, char **argv)
                 << "' (" << sharedMemory->size() << " bytes)." << std::endl;
 
       cluon::OD4Session od4{static_cast<uint16_t>(std::stoi(cmd["cid"]))};
-
+  
       std::mutex distancesMutex;
-      float front{0}, rear{0}, left{0}, right{0};
-      auto onDistance = [&distancesMutex, &front, &rear, &left, &right](cluon::data::Envelope &&env)
+      float front{0}, rear{0}, left_front{0}, left_rear{0}, right_front{0}, right_rear{0}, front_us{0}, rear_us{0};
+      auto onDistance = [&distancesMutex, &front, &rear, &left_front, &left_rear, &right_front, &right_rear, &front_us, &rear_us](cluon::data::Envelope &&env)
       {
         auto senderStamp = env.senderStamp();
         opendlv::proxy::DistanceReading dr = cluon::extractMessage<opendlv::proxy::DistanceReading>(std::move(env));
@@ -183,11 +191,24 @@ int32_t main(int32_t argc, char **argv)
           rear = dr.distance();
           break;
         case 1:
-          left = dr.distance();
+          left_front = dr.distance();
           break;
         case 3:
-          right = dr.distance();
+          right_front = dr.distance();
           break;
+        case 4:
+          left_rear = dr.distance();
+          break;
+        case 5:
+          right_rear = dr.distance();
+          break;
+        case 6:
+          front_us = dr.distance();
+          break;
+        case 7:
+          rear_us = dr.distance();
+          break;
+
         }
       };
       od4.dataTrigger(opendlv::proxy::DistanceReading::ID(), onDistance);
@@ -214,11 +235,12 @@ int32_t main(int32_t argc, char **argv)
       
       cv::Mat erode;
       cv::Mat dilate;
-      uint32_t iterationsBlueDilate = 3;
+      //uint32_t iterationsBlueDilate = 3;
       // uint32_t iterationsBlueErode = 5;
-      uint32_t iterationsYellowErode = 3;
+      //uint32_t iterationsYellowErode = 3;
       float leftWheel = 0.0f;
       float rightWheel = 0.0f;
+      //auto now = std::chrono::steady_clock::now();
 
       while (od4.isRunning())
       {
@@ -234,154 +256,19 @@ int32_t main(int32_t argc, char **argv)
 
         if (record)
           videoWriter.write(img);
-
-        cv::Mat hsvBlue, hsvYellow, blueCones, yellowCones;
-        cv::cvtColor(imgLowerHalf, hsvBlue, cv::COLOR_BGR2HSV);
-        // for real life
-        // cv::inRange(hsvBlue, cv::Scalar(65, 56, 0), cv::Scalar(166, 255, 125), blueCones);
-      
-        // for simulation
-        cv::inRange(hsvBlue, cv::Scalar(105, 103, 43), cv::Scalar(128, 255, 255), blueCones);
-        
-	cv::dilate(blueCones, dilate, cv::Mat(), cv::Point(-1, -1), iterationsBlueDilate, 1, 1);
-        // cv::erode(blueCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsBlueErode, 1, 1);
-
-        if (!nogui)
-        {
-          cv::namedWindow("Blue Cones", cv::WINDOW_NORMAL);
-          cv::resizeWindow("Blue Cones", window_width, window_height);
-          cv::imshow("Blue Cones", blueCones);
-        }
-
-        cv::cvtColor(imgLowerHalf, hsvYellow, cv::COLOR_BGR2HSV);
-        // for real life
-        // cv::inRange(hsvYellow, cv::Scalar(18, 125, 13), cv::Scalar(62, 255, 220), yellowCones);
-
-	// for simulation
-	cv::inRange(hsvYellow, cv::Scalar(27, 218, 29), cv::Scalar(43, 255, 255), yellowCones);
-        
-        cv::erode(yellowCones, erode, cv::Mat(), cv::Point(-1, -1), iterationsYellowErode, 1, 1);
-
-        if (!nogui)
-        {
-          cv::namedWindow("Yellow Cones", cv::WINDOW_NORMAL);
-          cv::resizeWindow("Yellow Cones", window_width, window_height);
-          cv::imshow("Yellow Cones", yellowCones);
-        }
-
-        std::vector<std::vector<cv::Point>> yellowContours, blueContours;
-        cv::findContours(yellowCones, yellowContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-        cv::findContours(blueCones, blueContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-
-        cv::Point2f blueCenter = filterContours(blueContours, imgLowerHalf, cv::Scalar(0, 0, 255));
-        cv::Point2f yellowCenter = filterContours(yellowContours, imgLowerHalf, cv::Scalar(0, 255, 0));
-
-        cv::Point2f aimPoint((blueCenter.x + yellowCenter.x) / 2, (blueCenter.y + yellowCenter.y) / 2);
-        cv::circle(imgLowerHalf, aimPoint, 5, cv::Scalar(0, 0, 255), -1);
-        cv::putText(imgLowerHalf, "Aim Point", aimPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
-
+          
         {
           std::lock_guard<std::mutex> lck(distancesMutex);
-          //std::cout << "front = " << front << ", rear = " << rear
-                    //<< ", left = " << left << ", right = " << right << std::endl;
-        }
-        // Aim Point Model
-
-        constexpr float EPSILON = 1e-3f;
-        bool blueSeen = (std::abs(blueCenter.x + 1.0f) > EPSILON);
-        bool yellowSeen = (std::abs(yellowCenter.x + 1.0f) > EPSILON);
-
-        if (blueSeen && yellowSeen)
-        {
-          float centerX = width / 2.0f;
-          if (blueCenter.x < aimPoint.x || yellowCenter.x > aimPoint.x) // aim point is outside of the cones
-          {
-            continue;
-          }
-          else// (abs(aimPoint.x) > centerX + 10) //TURN
-          {
-            float fucker = centerX;
-            fucker ++;
-
-            float kp = 1.0f;
-            float kd = 0.5f;
-            float ex = ((float(imgLowerHalf.cols))/2.0f - float(aimPoint.x));
-            float ey = ((float(imgLowerHalf.rows)) - float(aimPoint.y));
-            float delt_o = delt;
-            float delt_n = (   float(ex)   /   float(ey)   );
-
-            delt = delt_n * kp - (delt_n - delt_o) * kd;
-            if (delt >= 1.0){
-              delt = 1.0;
-            }
-
-            rightWheel = speed*(0.5f + delt * 0.2f);
-            leftWheel = speed*(0.5f - delt * 0.2f);
-          }
-          /*
-          else //STRAIGHT
-          {
-            delt = 0;
-            rightWheel = speed * 0.7f;
-            leftWheel = speed * 0.7f;
-          }*/
-        }
-        else if (blueSeen && !yellowSeen)
-        {
-          leftWheel = speed * -0.3f;
-          rightWheel = speed * 0.4f;
-        }
-        else if (!blueSeen && yellowSeen)
-        {
-          leftWheel = speed * 0.4f;
-          rightWheel = speed * -0.3f;
-        }
-        else
-        {
-          leftWheel = speed * -0.4f;
-          rightWheel = speed * -0.4f;
-        }
-
-        // Send the steering and acceleration/deceleration commands.
-        opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
-        leftPedal.position(leftWheel);
-        rightPedal.position(rightWheel);
-        od4.send(leftPedal, cluon::time::now(),0);
-        od4.send(rightPedal, cluon::time::now(),1);
-
-        // print left and right wheel values
-        std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
-
-        if (!nogui)
-        {
-          cv::Point2f arrowStart(imgLowerHalf.cols / 2.0f, imgLowerHalf.rows); // bottom center
-          cv::Point2f arrowEnd = arrowStart;    
-          cv::putText(imgLowerHalf, std::string("Blue Seen: ") + (blueSeen ? "true" : "false"), cv::Point(10, 50), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
-          cv::putText(imgLowerHalf, std::string("Yellow Seen: ") + (yellowSeen ? "true" : "false"), cv::Point(10, 70), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
-          std::ostringstream aimText;
-          aimText << "Aim X: " << aimPoint.x << ", Y: " << aimPoint.y;
-          cv::putText(imgLowerHalf, aimText.str(), cv::Point(10, 90), cv::FONT_HERSHEY_SIMPLEX, 0.7, cv::Scalar(0, 255, 255), 2);
+          // Use the distances from the sensors
           
-          if (leftWheel < 0.0f && rightWheel < 0.0f)
-          {
-            cv::putText(imgLowerHalf, "Reverse", cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
-            arrowEnd = arrowStart;
-          }
-          else if (leftWheel > rightWheel)
-          {
-            arrowEnd = arrowStart + cv::Point2f(50, -100);
-          }
-          else if (rightWheel > leftWheel)
-          {
-            arrowEnd = arrowStart + cv::Point2f(-50, -100);
-          }
-          else
-          {
-            arrowEnd = arrowStart + cv::Point2f(0, -100);
-          }
+          std::cout << "Distances: front = " << front << ", left_front = " << left_front
+                    << ", right_front = " << right_front
+                    << ", front_us = " << front_us <<  std::endl;
 
-          cv::arrowedLine(imgLowerHalf, arrowStart, arrowEnd, cv::Scalar(255, 0, 0), 3, cv::LINE_AA, 0, 0.2);
-          cv::putText(imgLowerHalf, "Steering", arrowEnd + cv::Point2f(10, 0), cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 0, 0), 2);
+          // std::cout << "front = " << front << ", rear = " << rear
+          //           << ", left_front = " << left_front << ", left_rear = " << left_rear
+          //           << ", right_front = " << right_front << ", right_rear = " << right_rear
+          //           << ", front_us = " << front_us << ", rear_us = " << rear_us << std::endl;
         }
 
         if (record)
@@ -391,10 +278,90 @@ int32_t main(int32_t argc, char **argv)
         {
           cv::namedWindow(sharedMemory->name().c_str(), cv::WINDOW_NORMAL);
           cv::resizeWindow(sharedMemory->name().c_str(), window_width, window_height);
-          cv::imshow(sharedMemory->name().c_str(), imgLowerHalf);
+          cv::imshow(sharedMemory->name().c_str(), img);
           cv::waitKey(1);
         }
+        float WALL_DIST = 0.31f;
+        float front_us_threshold = 1.0f; // Threshold for front ultrasonic sensor
 
+        if(front >= front_old){
+            front = 0.0f;
+        }
+        if(rear >= rear_old){
+            rear = 0.0f;
+            
+        }
+        if(left_front >= left_old){
+            left_front = 0.0f;
+        }
+        if(right_front >= right_old){
+            right_front = 0.0f;
+        }
+        
+
+        switch (currentState) {
+          case FORWARD:{
+            if (front_us < front_us_threshold) {
+                // Wall ahead, can't go forward!
+                currentState = TURN_RIGHT;
+               
+
+            } else if (left_front > WALL_DIST && right_front >= WALL_DIST) {
+                // No wall on left
+                currentState = TURN_LEFT;
+         
+            } else {
+                // Wall on left, path ahead is clear: keep moving forward
+                leftWheel = speed;
+                rightWheel = speed;
+            }
+            break;
+          }
+
+        case TURN_LEFT:{
+            leftWheel = -speed * 0.5f;
+            rightWheel = speed * 0.5f;
+            std::cout << "Turning left" << std::endl;
+            if (front_us > front_us_threshold) {
+              // Wall ahead, can't turn left!
+              currentState = STOP;
+
+              currentState = FORWARD;
+            }
+            // After turn is done (timer or angle reached):
+            //currentState = FORWARD;
+            break;
+            }
+
+        case TURN_RIGHT:{
+            leftWheel = speed * 0.5f;
+            rightWheel = -speed * 0.5f;
+            std::cout << "Turning right" << std::endl;
+            if (front_us > front_us_threshold) {
+              // Wall ahead, can't turn right!
+              currentState = STOP;
+
+              currentState = FORWARD;
+            }
+            // After turn is done:
+            //currentState = FORWARD;
+            break;
+            }
+
+        case STOP:{
+            leftWheel = 0.0f;
+            rightWheel = 0.0f;
+            std::cout << "Stopping" << std::endl;
+            break;
+            }
+        }
+        
+        opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
+        leftPedal.position(leftWheel);
+        rightPedal.position(rightWheel);
+        od4.send(leftPedal, cluon::time::now(),0);
+        od4.send(rightPedal, cluon::time::now(),1);
+        
         ////////////////////////////////////////////////////////////////
         // Example for creating and sending a message to other microservices;
         // can be removed when not needed.
@@ -417,6 +384,11 @@ int32_t main(int32_t argc, char **argv)
         // opendlv::proxy::PedalPositionRequest ppr;
         // ppr.position(0);
         // od4.send(ppr);
+        std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl; 
+        front_old = front;
+        rear_old = rear;
+        left_old = left_front;
+        right_old = right_front;
       }
     }
     retCode = 0;
