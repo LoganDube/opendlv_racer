@@ -12,110 +12,45 @@
 #include "cluon-complete.hpp"
 #include "opendlv-message-standard.hpp"
 
-cv::Point2f getClosestContourCenter(const std::vector<std::vector<cv::Point>> &contours)
-{
-  int closestY = 0;
-  cv::Point2f closestCenter(-1, -1);
 
-  for (const auto &contour : contours)
-  {
-    if (contour.empty())
-      continue;
-
-    cv::Rect boundingBox = cv::boundingRect(contour);
-    if (boundingBox.y > closestY)
-    {
-      closestY = boundingBox.y;
-      closestCenter = cv::Point2f(boundingBox.x + boundingBox.width / 2.0f,
-                                  boundingBox.y + boundingBox.height / 2.0f);
-    }
-  }
-  std::cout << "Closest center: " << closestCenter.x << ", " << closestCenter.y << std::endl;
-
-  return closestCenter;
-}
 
 cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, cv::Mat &img, const cv::Scalar &contourColor)
 {
-  int closestY = 0;
   cv::Point2f closestCenter(-1, -1);
 
-  bool correctArea = false;
-  bool correctAspectRatio = false;
   double area;
-  float aspectRatio;
   cv::Rect boundingBox;
 
   for (const auto &contour : contours)
   {
     area = cv::contourArea(contour);
-    if (area < 50.0)
-      continue;
-    if (area < 200.0 || area > 5000.0)
-    {
-      correctArea = false;
-    }
-    else
-    {
-      correctArea = true;
-    }
+    // Draw contour with selected color
+    cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, contourColor);
+
 
     boundingBox = cv::boundingRect(contour);
-
-    aspectRatio = static_cast<float>(boundingBox.height) / boundingBox.width;
-
-    if (aspectRatio > 1.3 && aspectRatio < 2.3)
-    { // shape filter (tall-ish cone)
-      correctAspectRatio = true;
-    }
-    else
-    {
-      correctAspectRatio = false;
-    }
+    
+    
+    std::vector<cv::Point> approx;
+	cv::approxPolyDP(contour, approx, 0.04 * cv::arcLength(contour, true), true);
 
     cv::Scalar color;
 
-    // Assign color based on which conditions fail
-    if (correctArea && correctAspectRatio)
-    {
-      color = cv::Scalar(0, 255, 0); // Green: all conditions met
-    }
-    else if (!correctArea)
-    {
-      color = cv::Scalar(0, 255, 255); // Yellow: area too small or too large
-    }
-    else if (!correctAspectRatio)
-    {
-      color = cv::Scalar(255, 0, 255); // Purple: bad aspect ratio
-    }
-
-    // Draw contour with selected color
-    // cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, color, 2);
-
-    if (correctArea && correctAspectRatio)
-    {
-      if (boundingBox.y > closestY)
-      {
-        closestY = boundingBox.y;
-        closestCenter = cv::Point2f(boundingBox.x + boundingBox.width / 2.0f,
+	closestCenter = cv::Point2f(boundingBox.x + boundingBox.width / 2.0f,
                                     boundingBox.y + boundingBox.height / 2.0f);
-      }
-
-      cv::drawContours(img, std::vector<std::vector<cv::Point>>{contour}, -1, contourColor, 2);
 
       // Prepare the text to display
       std::ostringstream text;
       text << "x: " << boundingBox.x << ", ";
       text << "y: " << boundingBox.y << ", ";
       text << "Area: " << area << ", ";
-      text << "Aspect Ratio: " << aspectRatio << ", ";
 
       // Calculate the position for the text (top-left corner of the bounding box)
       cv::Point textPosition(boundingBox.x, boundingBox.y - 10);
 
       // Put the text on the image
       cv::putText(img, text.str(), textPosition, cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
-    }
+    
   }
   return closestCenter;
 }
@@ -126,14 +61,14 @@ int32_t main(int32_t argc, char **argv)
   auto cmd = cluon::getCommandlineArguments(argc, argv);
   bool record{false};
   float speed = 0.0f;
-  enum State { FORWARD, TURN_LEFT, TURN_RIGHT, STOP };
+  enum State { FORWARD, TURN_LEFT, TURN_RIGHT, TARGET_FOUND, STOP }; // ARRIVAL
   State currentState = FORWARD;
 
   float front_old = 0.0f;
   float rear_old = 0.0f;
   float left_old = 0.0f;
   float right_old = 0.0f;
-  //float delt = 0.0f;
+  float delt = 0.0f;
 
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
       (0 == cmd.count("width")) || (0 == cmd.count("height")))
@@ -281,8 +216,76 @@ int32_t main(int32_t argc, char **argv)
           cv::imshow(sharedMemory->name().c_str(), img);
           cv::waitKey(1);
         }
+
+        cv::Mat hsvBlue, blueSquare, hsvGreen, greenSquare;
+        cv::cvtColor(img, hsvBlue, cv::COLOR_BGR2HSV);
+        // for real life
+        // cv::inRange(hsvBlue, cv::Scalar(65, 56, 0), cv::Scalar(166, 255, 125), blueSquare);
+      
+        // for simulation
+        cv::inRange(hsvBlue, cv::Scalar(105, 103, 43), cv::Scalar(128, 255, 255), blueSquare);
+
+        if (!nogui)
+        {
+          cv::namedWindow("Blue", cv::WINDOW_NORMAL);
+          cv::resizeWindow("Blue", window_width, window_height);
+          cv::imshow("Blue", blueSquare);
+        }
+
+        cv::cvtColor(img, hsvGreen, cv::COLOR_BGR2HSV);
+        // for real life
+        // cv::inRange(hsvGreen, cv::Scalar(18, 125, 13), cv::Scalar(62, 255, 220), greenSquare);
+
+        // for simulation
+        cv::inRange(hsvGreen, cv::Scalar(27, 218, 29), cv::Scalar(43, 255, 255), greenSquare);
+        
+        if (!nogui)
+        {
+          cv::namedWindow("Green", cv::WINDOW_NORMAL);
+          cv::resizeWindow("Green", window_width, window_height);
+          cv::imshow("Green", greenSquare);
+        }
+
+        std::vector<std::vector<cv::Point>> greenContours, blueContours;
+        cv::findContours(greenSquare, greenContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+        cv::findContours(blueSquare, blueContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+
+        cv::Point2f blueCenter = filterContours(blueContours, img, cv::Scalar(0, 0, 255));
+        cv::Point2f greenCenter = filterContours(greenContours, img, cv::Scalar(0, 0, 255));
+
+        cv::Point2f aimPoint;
+	      cv::Point2f targetPoint;
+	
+        {
+          std::lock_guard<std::mutex> lck(distancesMutex);
+          //std::cout << "front = " << front << ", front_us = " << front_us
+                    //<< ", left_front = " << left << ", right_front = " << right << std::endl;
+        }
+        // Aim Point Model
+
+        constexpr float EPSILON = 1e-3f;
+        bool blueSeen = (std::abs(blueCenter.x + 1.0f) > EPSILON);
+        bool greenSeen = (std::abs(greenCenter.x + 1.0f) > EPSILON);
+
+
+        if (greenSeen) // detect green
+        {
+          targetPoint = cv::Point2f(greenCenter.x, greenCenter.y);
+          cv::circle(img, targetPoint, 5, cv::Scalar(0, 0, 255), -1);
+          cv::putText(img, "Target Point", targetPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
+        }
+        
+          if (blueSeen) // detect green
+        {
+          targetPoint = cv::Point2f(blueCenter.x, blueCenter.y);
+          cv::circle(img, targetPoint, 5, cv::Scalar(0, 0, 255), -1);
+          cv::putText(img, "Target Point", targetPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
+        }
+
+        aimPoint = targetPoint;
+      	
         float WALL_DIST = 0.31f;
-        float front_us_threshold = 1.0f; // Threshold for front ultrasonic sensor
+        float front_us_threshold = 1.5f; // Threshold for front ultrasonic sensor
 
         if(front >= front_old){
             front = 0.0f;
@@ -300,17 +303,42 @@ int32_t main(int32_t argc, char **argv)
         
 
         switch (currentState) {
+          case TARGET_FOUND: {
+              float kp = 1.0f;
+                    float kd = 0.5f;
+                    float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
+                    float ey = ((float(img.rows)) - float(aimPoint.y));
+                    float delt_o = delt;
+                    float delt_n = (   float(ex)   /   float(ey)   );
+
+                    delt = delt_n * kp - (delt_n - delt_o) * kd;
+                    if (delt >= 1.0) delt = 1.0;
+                    
+                    rightWheel = speed*(0.5f + delt * 0.2f);
+                    leftWheel = speed*(0.5f - delt * 0.2f);
+                    
+                    /*
+                    if (targetPoint.y < imgLowerQuarter.rows.y) {
+                      currentState = STOP;
+                    }
+                    */
+              break;
+            }
           case FORWARD:{
             if (front_us < front_us_threshold) {
                 // Wall ahead, can't go forward!
                 currentState = TURN_RIGHT;
-               
+              }
+              else if (blueSeen){
+                currentState = TARGET_FOUND;
+                break;
+              }
 
-            } else if (left_front > WALL_DIST && right_front >= WALL_DIST) {
+              else if (left_front > WALL_DIST && right_front >= WALL_DIST) {
                 // No wall on left
                 currentState = TURN_LEFT;
-         
-            } else {
+
+              } else {
                 // Wall on left, path ahead is clear: keep moving forward
                 leftWheel = speed;
                 rightWheel = speed;
