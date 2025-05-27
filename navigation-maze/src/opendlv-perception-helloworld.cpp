@@ -130,6 +130,8 @@ int32_t main(int32_t argc, char **argv)
   float speed = 0.0f;
   int min_gap_threshold = 50; // Minimum gap threshold for wall detection
   bool goalReached = false;
+  float previousLeftWheel = 0.0f;
+  float previousRightWheel = 0.0f;
 
   // Start time for the 3-second forward drive logic
   auto startTime = std::chrono::steady_clock::now();
@@ -576,8 +578,15 @@ int32_t main(int32_t argc, char **argv)
           leftWheel = 0.1f;
         if (!std::isfinite(rightWheel))
           rightWheel = 0.1f;
+
+        // Apply stronger smoothing: 70% previous value, 30% new value
+        leftWheel = 0.7f * previousLeftWheel + 0.3f * leftWheel;
+        rightWheel = 0.7f * previousRightWheel + 0.3f * rightWheel;
+
         leftPedal.position(leftWheel);
         rightPedal.position(rightWheel);
+        previousLeftWheel = leftWheel;
+        previousRightWheel = rightWheel;
         od4.send(leftPedal, cluon::time::now(), 0);
         od4.send(rightPedal, cluon::time::now(), 1);
 
