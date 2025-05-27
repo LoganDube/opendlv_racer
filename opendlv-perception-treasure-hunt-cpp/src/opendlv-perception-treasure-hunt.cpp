@@ -68,7 +68,7 @@ int32_t main(int32_t argc, char **argv)
   float speed = 0.0f;
   float delt = 0.0f;
   
-  enum State {FORWARD, TURN_RIGHT, STOP, TARGET_FOUND, ARRIVAL};
+  enum State {FORWARD, TURN_RIGHT, STOP, TARGET_FOUND, ARRIVAL, GO_TO_BLUE};
   State currentState = FORWARD;
 
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
@@ -163,14 +163,12 @@ int32_t main(int32_t argc, char **argv)
       float leftWheel = 0.0f;
       float rightWheel = 0.0f;
   
-      // bool goToBlue = false;
 
       while (od4.isRunning())
       {
       	cv::Mat img;
         // Current time in microseconds
         uint64_t currentTime = cluon::time::toMicroseconds(cluon::time::now());
-
         // Calculate elapsed microseconds and convert to seconds
         double elapsedSecondsFloat = static_cast<double>(currentTime - startTime) / 1e6;
 	int elapsedSeconds = static_cast<int>(std::floor(elapsedSecondsFloat));
@@ -248,11 +246,6 @@ int32_t main(int32_t argc, char **argv)
 
         aimPoint = targetPoint;
       	
-      	/*
-      	if (elapsedSeconds == 20) {
-      		goToBlue = true;
-      	}
-      */
         // print left and right wheel values
         std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
 
@@ -326,35 +319,44 @@ int32_t main(int32_t argc, char **argv)
 	  }
 	  
 	  case ARRIVAL: {
-	  	leftWheel = 2.0f;
-	  	rightWheel = -2.0f;
-	  	
-	  	// Send the steering and acceleration/deceleration commands.
-		leftPedal.position(leftWheel);
-		rightPedal.position(rightWheel);
-		od4.send(leftPedal, cluon::time::now(),0);
-		od4.send(rightPedal, cluon::time::now(),1);
-        
-	  	std::this_thread::sleep_for (std::chrono::seconds(1));
-	  	leftWheel = -2.0f;
-	  	rightWheel = 2.0f;
-	  	std::cout << "left" << std::endl;
-	  	// Send the steering and acceleration/deceleration commands.
-		leftPedal.position(leftWheel);
-		rightPedal.position(rightWheel);
-		od4.send(leftPedal, cluon::time::now(),0);
-		od4.send(rightPedal, cluon::time::now(),1);
-		std::cout << "right" << std::endl;
-	  	std::this_thread::sleep_for (std::chrono::seconds(1));
-	  	
-	  	currentState = FORWARD;
-	  	
-	  	break;
+	  	  // Rotate left
+		    leftWheel = 5.0f;
+		    rightWheel = -5.0f;
+
+		    leftPedal.position(leftWheel);
+		    rightPedal.position(rightWheel);
+		    od4.send(leftPedal, cluon::time::now(), 0);
+		    od4.send(rightPedal, cluon::time::now(), 1);
+		    std::cout << "left" << std::endl;
+		    
+		    std::this_thread::sleep_for(std::chrono::seconds(2));
+		   
+		   
+		    // Rotate right
+		    leftWheel = -5.0f;
+		    rightWheel = 5.0f;
+
+		    leftPedal.position(leftWheel);
+		    rightPedal.position(rightWheel);
+		    od4.send(leftPedal, cluon::time::now(), 0);
+		    od4.send(rightPedal, cluon::time::now(), 1);
+		    std::cout << "right" << std::endl;
+
+		    // Wait 1 second while rotating right
+		    std::this_thread::sleep_for(std::chrono::seconds(2));
+ 
+		    std::cout << "forward" << std::endl;
+		    currentState = FORWARD;
+	 	    
+		    break;
 	  }
 	
 	  case FORWARD: {
-	  
-	  	if (front_us < front_us_threshold) {
+	  	if  (elapsedSeconds == 5) {
+	  	 	currentState = STOP;
+	  	 	break;
+	  	}
+	  	else if (front_us < front_us_threshold) {
 	  		currentState = TURN_RIGHT;
 	  	}
 	  	else if (greenSeen) {
@@ -377,13 +379,16 @@ int32_t main(int32_t argc, char **argv)
 	  	}
 	  	break;
 	  }
-	  
+	  case GO_TO_BLUE: {
+	  	break;
+	  }
 	  case STOP: {
 	  	leftWheel = 0.0f;
 	  	rightWheel = 0.0f;
 	  	std::cout << "Stopping" << std::endl;
 	  	break;
 	  }
+	 
 	}
 	
 	std::cout << "currentState = " << currentState << std::endl;
