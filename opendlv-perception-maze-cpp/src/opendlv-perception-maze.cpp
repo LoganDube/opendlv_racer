@@ -285,7 +285,7 @@ int32_t main(int32_t argc, char **argv)
         aimPoint = targetPoint;
       	
         float WALL_DIST = 0.3f;
-        float front_us_threshold = 0.35f; // Threshold for front ultrasonic sensor
+        float front_us_threshold = 0.5f; // Threshold for front ultrasonic sensor
 
         if(front >= front_old){
             front = 0.5f;
@@ -373,10 +373,10 @@ int32_t main(int32_t argc, char **argv)
             }
 
         case TURN_LEFT:{
-            leftWheel = -speed * 0.5f;
-            rightWheel = speed * 0.5f;
+            leftWheel = -speed * 0.25f;
+            rightWheel = speed * 0.25f;
             std::cout << "Turning left" << std::endl;
-            if (front_us > 3.0f) {
+            if (front_us > 0.8f) {
               // Wall ahead, can't turn left!
               currentState = STOP;
 
@@ -388,10 +388,10 @@ int32_t main(int32_t argc, char **argv)
             }
 
         case TURN_RIGHT:{
-            leftWheel = speed * 0.5f;
-            rightWheel = -speed * 0.5f;
+            leftWheel = speed * 0.25f;
+            rightWheel = -speed * 0.25f;
             std::cout << "Turning right" << std::endl;
-            if (front_us > 3.0f) {
+            if (front_us > 0.8f) {
               // Wall ahead, can't turn right!
               currentState = STOP;
 
