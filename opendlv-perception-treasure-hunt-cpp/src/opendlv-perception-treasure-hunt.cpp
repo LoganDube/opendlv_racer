@@ -69,8 +69,11 @@ int32_t main(int32_t argc, char **argv)
   float delt = 0.0f;
   int returnTime = 60;
   int celebrationTime = 0;
+  float WALL_DIST = 0.3f;
+  float left_prev;
+  float right_prev;
   
-  enum State {FORWARD, TURN_RIGHT, STOP, TARGET_FOUND, ARRIVAL, GO_TO_BLUE};
+  enum State {FORWARD, TURN_RIGHT, TURN_LEFT, STOP, TARGET_FOUND, ARRIVAL, GO_TO_BLUE};
   State currentState = FORWARD;
 
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
@@ -114,8 +117,8 @@ int32_t main(int32_t argc, char **argv)
       cluon::OD4Session od4{static_cast<uint16_t>(std::stoi(cmd["cid"]))};
 
       std::mutex distancesMutex;
-      float front{0}, rear{0}, left{0}, right{0}, front_us{0};
-      auto onDistance = [&distancesMutex, &front, &rear, &left, &right, &front_us](cluon::data::Envelope &&env)
+      float front{0}, rear{0}, left_front{0}, right_front{0}, front_us{0};
+      auto onDistance = [&distancesMutex, &front, &rear, &left_front, &right_front, &front_us](cluon::data::Envelope &&env)
       {
         auto senderStamp = env.senderStamp();
         opendlv::proxy::DistanceReading dr = cluon::extractMessage<opendlv::proxy::DistanceReading>(std::move(env));
@@ -128,15 +131,16 @@ int32_t main(int32_t argc, char **argv)
         case 2:
           rear = dr.distance();
           break;
-        case 1:
-          left = dr.distance();
+        case 1: // left infrared
+          left_front = dr.distance();
           break;
-        case 3:
-          right = dr.distance();
+        case 3: // right infrared
+          right_front = dr.distance();
           break;
-        case 6:
+        case 6: // forward ultra sonic
           front_us = dr.distance();
           break;
+        
         }
       };
       od4.dataTrigger(opendlv::proxy::DistanceReading::ID(), onDistance);
@@ -294,8 +298,12 @@ int32_t main(int32_t argc, char **argv)
         }
 
 
-	float front_us_threshold = 0.35f;	
+	float front_us_threshold = 0.5f;	
 	opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
+	
+	if (left_front >= left_prev) left_front = 0.5f;
+	if (right_front >= right_prev) right_front = 0.5f;
+
 	
 	switch (currentState) {
 	  case TARGET_FOUND: {
@@ -324,19 +332,20 @@ int32_t main(int32_t argc, char **argv)
 	  }
 	  
 	  case ARRIVAL: {
+	  	
 	  	std::cout << celebrationTime << std::endl;
 	  	 if (elapsedSeconds >= returnTime) currentState = GO_TO_BLUE; 	    
 	  	 
 	  	 if (celebrationTime <= 5) {
-	  	 	leftWheel = 1.0f;
-	  	 	rightWheel = -1.0f;
+	  	 	leftWheel = speed * 0.5f;
+	  	 	rightWheel = speed * -0.5f;
 	  	 	celebrationTime++;
 	  	 	std::cout << "left" << std::endl;
 	  	 }
 	  	 
 	  	 else if (celebrationTime <= 10) {
-	  	 	leftWheel = -1.0f;
-	  	 	rightWheel = 1.0f;
+	  	 	leftWheel = speed * -0.5f;
+	  	 	rightWheel = speed * 0.5f;
 	  	 	celebrationTime++;
 	  	 	std::cout << "right" << std::endl;
 	  	 }
@@ -352,6 +361,10 @@ int32_t main(int32_t argc, char **argv)
 	  	if  (elapsedSeconds == returnTime) currentState = GO_TO_BLUE;
 	  	
 	  	else if (front_us < front_us_threshold) currentState = TURN_RIGHT;
+	  	
+	  	else if (left_front < WALL_DIST) {currentState = TURN_RIGHT; std::cout << "Wall detected on left side" << std::endl;}
+	  	
+	  	else if (right_front < WALL_DIST) {currentState = TURN_LEFT; std::cout << "Wall detected on right side" << std::endl;}
 	  	
 	  	else if (greenSeen) currentState = TARGET_FOUND;
 
@@ -371,6 +384,16 @@ int32_t main(int32_t argc, char **argv)
 	  	if (front_us > front_us_threshold) currentState = FORWARD;
 	  	break;
 	  }
+	  
+	  case TURN_LEFT: {
+	  	leftWheel = speed * -0.2f;
+	  	rightWheel = speed * 0.2f;
+	  	std::cout << "Turning Left" << std::endl;
+	  	
+	  	if (front_us > front_us_threshold) currentState = FORWARD;
+	  	break;
+	  }
+	  
 	  case GO_TO_BLUE: {
 	  	currentState = FORWARD;
 	  	break;
@@ -416,6 +439,9 @@ int32_t main(int32_t argc, char **argv)
         // opendlv::proxy::PedalPositionRequest ppr;
         // ppr.position(0);
         // od4.send(ppr);
+        
+        left_prev = left_front;
+        right_prev = right_front;
       }
     }
     retCode = 0;
