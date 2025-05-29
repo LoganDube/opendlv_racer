@@ -67,7 +67,7 @@ int32_t main(int32_t argc, char **argv)
   bool record{false};
   float speed = 0.0f;
   float delt = 0.0f;
-  int returnTime = 10;
+  int returnTime = 60;
   int celebrationTime = 0;
   bool goToBlue = false;
   float WALL_DIST = 0.3f;
@@ -343,16 +343,16 @@ int32_t main(int32_t argc, char **argv)
 	  case ARRIVAL: {
 	  	
 	  	std::cout << celebrationTime << std::endl;
-	  	 if (elapsedSeconds >= returnTime) goToBlue = true; 	    
+	  	 if (elapsedSeconds == returnTime) goToBlue = true; 	    
 	  	 
-	  	 if (celebrationTime <= 5) {
+	  	 if (celebrationTime <= 10) {
 	  	 	leftWheel = speed * 0.5f;
 	  	 	rightWheel = speed * -0.5f;
 	  	 	celebrationTime++;
 	  	 	std::cout << "left" << std::endl;
 	  	 }
 	  	 
-	  	 else if (celebrationTime <= 10) {
+	  	 else if (celebrationTime <= 20) {
 	  	 	leftWheel = speed * -0.5f;
 	  	 	rightWheel = speed * 0.5f;
 	  	 	celebrationTime++;
@@ -360,9 +360,12 @@ int32_t main(int32_t argc, char **argv)
 	  	 }
 	  	 else {
 	  	 	celebrationTime = 0;
-	  	 	currentState = FORWARD;	
+	  	 	currentState = FORWARD;
 	  	 	std::cout << "forward" << std::endl;
 	  	 }
+	  	 
+	  	 goToBlue = false;
+	  	 
 	  	 break;
 	  }
 	
@@ -370,7 +373,7 @@ int32_t main(int32_t argc, char **argv)
 	  	leftWheel = speed * 0.5f;
 	  	rightWheel = speed * 0.5f;
 	  	
-	  	if (elapsedSeconds >= returnTime) goToBlue = true; 	    
+	  	if (elapsedSeconds == returnTime) goToBlue = true; 	    
 	  	
 	  	else if (front_us < front_us_threshold) currentState = TURN_RIGHT;
 	  	
