@@ -67,8 +67,9 @@ int32_t main(int32_t argc, char **argv)
   bool record{false};
   float speed = 0.0f;
   float delt = 0.0f;
-  int returnTime = 60;
+  int returnTime = 10;
   int celebrationTime = 0;
+  bool goToBlue = false;
   float WALL_DIST = 0.3f;
   float left_prev;
   float right_prev;
@@ -243,12 +244,17 @@ int32_t main(int32_t argc, char **argv)
         bool greenSeen = (std::abs(greenCenter.x + 1.0f) > EPSILON);
 
 
-        if (greenSeen) // detect green
+        if (greenSeen && !goToBlue) // detect green
         {
           targetPoint = cv::Point2f(greenCenter.x, greenCenter.y);
           cv::circle(img, targetPoint, 5, cv::Scalar(0, 0, 255), -1);
           cv::putText(img, "Target Point", targetPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
+        } else {
+        	targetPoint = cv::Point2f(blueCenter.x, blueCenter.y);
+          cv::circle(img, targetPoint, 5, cv::Scalar(0, 0, 255), -1);
+          cv::putText(img, "Target Point", targetPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
         }
+        
 
         aimPoint = targetPoint;
       	
@@ -304,10 +310,13 @@ int32_t main(int32_t argc, char **argv)
 	if (left_front >= left_prev) left_front = 0.5f;
 	if (right_front >= right_prev) right_front = 0.5f;
 
+	if (goToBlue) {
+		std::cout << "Go Home Go Home" << std::endl;
+	}
 	
 	switch (currentState) {
 	  case TARGET_FOUND: {
-	    if  (elapsedSeconds == returnTime) currentState = GO_TO_BLUE;
+	    if  (elapsedSeconds == returnTime) goToBlue = true;
 	    
 	    // else if (front_us < front_us_threshold) currentState = TURN_RIGHT;
 	    
@@ -334,7 +343,7 @@ int32_t main(int32_t argc, char **argv)
 	  case ARRIVAL: {
 	  	
 	  	std::cout << celebrationTime << std::endl;
-	  	 if (elapsedSeconds >= returnTime) currentState = GO_TO_BLUE; 	    
+	  	 if (elapsedSeconds >= returnTime) goToBlue = true; 	    
 	  	 
 	  	 if (celebrationTime <= 5) {
 	  	 	leftWheel = speed * 0.5f;
@@ -358,7 +367,10 @@ int32_t main(int32_t argc, char **argv)
 	  }
 	
 	  case FORWARD: {
-	  	if  (elapsedSeconds == returnTime) currentState = GO_TO_BLUE;
+	  	leftWheel = speed * 0.5f;
+	  	rightWheel = speed * 0.5f;
+	  	
+	  	if (elapsedSeconds >= returnTime) goToBlue = true; 	    
 	  	
 	  	else if (front_us < front_us_threshold) currentState = TURN_RIGHT;
 	  	
