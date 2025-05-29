@@ -256,7 +256,7 @@ int32_t main(int32_t argc, char **argv)
 
         cv::cvtColor(imgLowerHalf, hsvYellow, cv::COLOR_BGR2HSV);
         // for real life
-        // cv::inRange(hsvYellow, cv::Scalar(18, 125, 13), cv::Scalar(62, 255, 220), yellowCones);
+         cv::inRange(hsvYellow, cv::Scalar(20, 169, 140), cv::Scalar(47, 255, 240), yellowCones);
 
 	// for simulation
 	cv::inRange(hsvYellow, cv::Scalar(27, 218, 29), cv::Scalar(43, 255, 255), yellowCones);
@@ -272,7 +272,7 @@ int32_t main(int32_t argc, char **argv)
 
 	cv::cvtColor(imgLowerHalf, hsvRed, cv::COLOR_BGR2HSV);
         // for real life
-        // cv::inRange(hsvRed, cv::Scalar(0, 0, 43), cv::Scalar(0, 255, 255), redCones);
+         //cv::inRange(hsvRed, cv::Scalar(0, 0, 0), cv::Scalar(180, 168, 77), redCones);
         
         // for simulation
         cv::inRange(hsvRed, cv::Scalar(0, 0, 43), cv::Scalar(0, 255, 255), redCones);

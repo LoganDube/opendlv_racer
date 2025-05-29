@@ -61,6 +61,15 @@ int32_t main(int32_t argc, char **argv)
    // Get start time as microseconds since epoch
   uint64_t startTime = cluon::time::toMicroseconds(cluon::time::now());
 
+  float memory[10000][3];
+  int32_t memoryI = 0;
+  //bool STOPPED = false;
+  int celebrationTime = 0;
+  int returnTime = 15;
+  //int previousframeTime = 0;
+
+  //uint64_t frameTime = 0; //(in microseconds);
+  //uint64_t frameLength = 300000;
 
   int32_t retCode{1};
   auto cmd = cluon::getCommandlineArguments(argc, argv);
@@ -167,8 +176,9 @@ int32_t main(int32_t argc, char **argv)
       while (od4.isRunning())
       {
       	cv::Mat img;
-        // Current time in microseconds
         uint64_t currentTime = cluon::time::toMicroseconds(cluon::time::now());
+        // Current time in microseconds
+        
         // Calculate elapsed microseconds and convert to seconds
         double elapsedSecondsFloat = static_cast<double>(currentTime - startTime) / 1e6;
 	int elapsedSeconds = static_cast<int>(std::floor(elapsedSecondsFloat));
@@ -247,7 +257,7 @@ int32_t main(int32_t argc, char **argv)
         aimPoint = targetPoint;
       	
         // print left and right wheel values
-        std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
+        //std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
 
          if (!nogui)
         {
@@ -297,6 +307,10 @@ int32_t main(int32_t argc, char **argv)
 	
 	switch (currentState) {
 	  case TARGET_FOUND: {
+      if  (elapsedSeconds >= returnTime) {
+	  	 	currentState = GO_TO_BLUE;
+	  	 	break;
+	  	}
 	    float kp = 1.0f;
             float kd = 0.5f;
             float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
@@ -319,41 +333,38 @@ int32_t main(int32_t argc, char **argv)
 	  }
 	  
 	  case ARRIVAL: {
+        if  (elapsedSeconds >= returnTime) {
+          currentState = GO_TO_BLUE;
+          break;
+        }
 	  	  // Rotate left
-		    leftWheel = 5.0f;
-		    rightWheel = -5.0f;
-
-		    leftPedal.position(leftWheel);
-		    rightPedal.position(rightWheel);
-		    od4.send(leftPedal, cluon::time::now(), 0);
-		    od4.send(rightPedal, cluon::time::now(), 1);
-		    std::cout << "left" << std::endl;
-		    
-		    std::this_thread::sleep_for(std::chrono::seconds(2));
-		   
-		   
-		    // Rotate right
-		    leftWheel = -5.0f;
-		    rightWheel = 5.0f;
-
-		    leftPedal.position(leftWheel);
-		    rightPedal.position(rightWheel);
-		    od4.send(leftPedal, cluon::time::now(), 0);
-		    od4.send(rightPedal, cluon::time::now(), 1);
-		    std::cout << "right" << std::endl;
-
-		    // Wait 1 second while rotating right
-		    std::this_thread::sleep_for(std::chrono::seconds(2));
+		    if (celebrationTime <= 50){
+        leftWheel = 0.5f;
+		    rightWheel = -0.5f;
+        std::cout << "left" << std::endl;
+        celebrationTime++;
+        }
+        else if (celebrationTime <= 100){
+          leftWheel = -0.5f;
+          rightWheel = 0.5f;
+          std::cout << "right" << std::endl;
+          celebrationTime++;
+        }
+        else {
+          celebrationTime = 0;
+          currentState = FORWARD;
+          break;
+        }
  
-		    std::cout << "forward" << std::endl;
-		    currentState = FORWARD;
+		    //std::cout << "forward" << std::endl;
+		   // currentState = FORWARD;
 	 	    
 		    break;
 	  }
 	
 	  case FORWARD: {
-	  	if  (elapsedSeconds == 5) {
-	  	 	currentState = STOP;
+	  	if  (elapsedSeconds >= returnTime) {
+	  	 	currentState = GO_TO_BLUE;
 	  	 	break;
 	  	}
 	  	else if (front_us < front_us_threshold) {
@@ -380,7 +391,57 @@ int32_t main(int32_t argc, char **argv)
 	  	break;
 	  }
 	  case GO_TO_BLUE: {
-	  	break;
+
+      while (memoryI >= 0)
+      {
+        //std::cout << "MemoryI: " << memoryI << std::endl;
+        leftWheel = -memory[memoryI][0];
+        rightWheel = -memory[memoryI][1];
+        std::cout << "Backward Left:" << memory[memoryI][0] << " Right:" << memory[memoryI][1] << "Indicies:" << memoryI << std::endl;
+
+        leftPedal.position(leftWheel);
+        rightPedal.position(rightWheel);
+        
+        od4.send(leftPedal, cluon::time::now(),0);
+        od4.send(rightPedal, cluon::time::now(),1);
+        //sleep
+        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<int>(memory[memoryI+1][2]/1000)));
+        memoryI--;
+
+        }
+      
+      //for(int j = memoryI; j >= 0; j--){
+      //std::cout << "BEEp BEEP beEP" << std::endl;
+      //if(!STOPPED){
+      rightWheel = 0.0f;
+      leftWheel = 0.0f;
+      leftPedal.position(leftWheel);
+      rightPedal.position(rightWheel);
+      
+      od4.send(leftPedal, cluon::time::now(),0);
+      od4.send(rightPedal, cluon::time::now(),1);
+      std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+        //STOPPED = true;
+      //}
+
+     
+
+      //std::this_thread::sleep_for (std::chrono::milliseconds(static_cast<int>(memory[memoryI][2]/1000)));
+      //chrono::sleep_for((memory[memoryI][2])/1000);
+      
+      if ((memoryI) < 0){
+        std::memset(memory, 0, sizeof(memory));
+        std::cout << "END OF BACKTRACK " << std::endl;
+        //elapsedSeconds = 0;
+        startTime = currentTime;
+        currentState = FORWARD;
+        memoryI = 0;
+        //STOPPED = false;
+      }
+	  	
+      
+      
+      break;
 	  }
 	  case STOP: {
 	  	leftWheel = 0.0f;
@@ -395,6 +456,34 @@ int32_t main(int32_t argc, char **argv)
 	
 	// Send the steering and acceleration/deceleration commands.
         
+        
+        if (currentState != GO_TO_BLUE){
+         
+        memory[memoryI][0] = (leftWheel);
+        memory[memoryI][1] = (rightWheel);
+       // memory[memoryI][2] = currentTime - previousframeTime;
+        //std::cout << memory[memoryI][2] << "FUCKER" << currentTime << " " << previousframeTime << std::endl;
+        if(currentState != GO_TO_BLUE){
+          std::cout << "Record Left:" << memory[memoryI][0] << " Right:" << memory[memoryI][1] << "Indicies:"  << memoryI << std::endl;
+        }
+        ///previousframeTime = currentTime;
+        
+        memoryI++;
+        }
+        /*while(frameTime > currentTime){
+          currentTime = cluon::time::toMicroseconds(cluon::time::now());
+          //std::cout << "currentTime: " << currentTime << std::endl;
+        }
+        frameTime = currentTime + frameLength;
+*/
+        if (memoryI == 0) {
+          memoryI = 0;
+          memory[memoryI][2] = currentTime - startTime;
+          std::cout << "Start Time: " << startTime << " Current Time: " << currentTime << std::endl;
+        }
+        else {
+          memory[memoryI][2] = currentTime - memory[memoryI-1][2];
+        }
         leftPedal.position(leftWheel);
         rightPedal.position(rightWheel);
         od4.send(leftPedal, cluon::time::now(),0);
