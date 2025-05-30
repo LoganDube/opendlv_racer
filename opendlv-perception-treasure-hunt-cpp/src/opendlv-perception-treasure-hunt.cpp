@@ -56,6 +56,8 @@ cv::Point2f filterContours(const std::vector<std::vector<cv::Point>> &contours, 
   return closestCenter;
 }
 
+
+
 int32_t main(int32_t argc, char **argv)
 {
    // Get start time as microseconds since epoch
@@ -69,12 +71,14 @@ int32_t main(int32_t argc, char **argv)
   float delt = 0.0f;
   int returnTime = 60;
   int celebrationTime = 0;
-  bool goToBlue = false;
-  float WALL_DIST = 0.3f;
+  //bool goToBlue = false;
+  float WALL_DIST = 0.25f;
   float left_prev;
   float right_prev;
+  int forward_time = 0;
+  int turn_time = 0;
   
-  enum State {FORWARD, TURN_RIGHT, TURN_LEFT, STOP, TARGET_FOUND, ARRIVAL, GO_TO_BLUE};
+  enum State {FORWARD, TURN_RIGHT, TURN_LEFT, TURN_AROUND, STOP, GO_TO_GREEN, ARRIVAL, GO_TO_BLUE};
   State currentState = FORWARD;
 
   if ((0 == cmd.count("cid")) || (0 == cmd.count("name")) ||
@@ -178,7 +182,7 @@ int32_t main(int32_t argc, char **argv)
         uint64_t currentTime = cluon::time::toMicroseconds(cluon::time::now());
         // Calculate elapsed microseconds and convert to seconds
         double elapsedSecondsFloat = static_cast<double>(currentTime - startTime) / 1e6;
-	int elapsedSeconds = static_cast<int>(std::floor(elapsedSecondsFloat));
+	      int elapsedSeconds = static_cast<int>(std::floor(elapsedSecondsFloat));
         std::cout << "Elapsed time: " << elapsedSeconds << " seconds" << std::endl;
 
         sharedMemory->wait();
@@ -212,8 +216,8 @@ int32_t main(int32_t argc, char **argv)
         // for real life
         // cv::inRange(hsvGreen, cv::Scalar(18, 125, 13), cv::Scalar(62, 255, 220), greenSquare);
 
-	// for simulation
-	cv::inRange(hsvGreen, cv::Scalar(27, 218, 29), cv::Scalar(43, 255, 255), greenSquare);
+        // for simulation
+        cv::inRange(hsvGreen, cv::Scalar(27, 218, 29), cv::Scalar(43, 255, 255), greenSquare);
         
         if (!nogui)
         {
@@ -229,8 +233,9 @@ int32_t main(int32_t argc, char **argv)
         cv::Point2f blueCenter = filterContours(blueContours, img, cv::Scalar(0, 0, 255));
         cv::Point2f greenCenter = filterContours(greenContours, img, cv::Scalar(0, 0, 255));
 	
-	cv::Point2f aimPoint;
-	cv::Point2f targetPoint;
+        cv::Point2f bluePoint;
+        cv::Point2f greenPoint;
+        cv::Point2f targetPoint;
 	
         {
           std::lock_guard<std::mutex> lck(distancesMutex);
@@ -244,19 +249,24 @@ int32_t main(int32_t argc, char **argv)
         bool greenSeen = (std::abs(greenCenter.x + 1.0f) > EPSILON);
 
 
-        if (greenSeen && !goToBlue) // detect green
+        if (greenSeen) // detect green
         {
           targetPoint = cv::Point2f(greenCenter.x, greenCenter.y);
           cv::circle(img, targetPoint, 5, cv::Scalar(0, 0, 255), -1);
           cv::putText(img, "Target Point", targetPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
-        } else {
-        	targetPoint = cv::Point2f(blueCenter.x, blueCenter.y);
+          
+        }
+        greenPoint = targetPoint;
+          if (blueSeen) // detect blue
+        {
+          targetPoint = cv::Point2f(blueCenter.x, blueCenter.y);
           cv::circle(img, targetPoint, 5, cv::Scalar(0, 0, 255), -1);
           cv::putText(img, "Target Point", targetPoint + cv::Point2f(10, -10), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 0, 255), 1);
+          
         }
-        
+        bluePoint = targetPoint;
 
-        aimPoint = targetPoint;
+        //aimPoint = targetPoint;
       	
         // print left and right wheel values
         std::cout << "Left Wheel: " << leftWheel << ", Right Wheel: " << rightWheel << std::endl;
@@ -268,7 +278,7 @@ int32_t main(int32_t argc, char **argv)
           cv::putText(img, std::string("Blue Seen: ") + (blueSeen ? "true" : "false"), cv::Point(10, 50), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
           cv::putText(img, std::string("Green Seen: ") + (greenSeen ? "true" : "false"), cv::Point(10, 70), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
           std::ostringstream aimText;
-          aimText << "Aim X: " << aimPoint.x << ", Y: " << aimPoint.y;
+          //aimText << "Aim X: " << aimPoint.x << ", Y: " << aimPoint.y;
           cv::putText(img, aimText.str(), cv::Point(10, 90), cv::FONT_HERSHEY_SIMPLEX, 0.7, cv::Scalar(0, 255, 255), 2);
           
           if (leftWheel < 0.0f && rightWheel < 0.0f)
@@ -304,127 +314,268 @@ int32_t main(int32_t argc, char **argv)
         }
 
 
-	float front_us_threshold = 0.5f;	
-	opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
-	
-	if (left_front >= left_prev) left_front = 0.5f;
-	if (right_front >= right_prev) right_front = 0.5f;
+        float front_us_threshold = 0.35f;	
+        opendlv::proxy::PedalPositionRequest leftPedal, rightPedal;
+        
+        if (left_front >= left_prev) left_front = 0.5f;
+        if (right_front >= right_prev) right_front = 0.5f;
 
-	if (goToBlue) {
-		std::cout << "Go Home Go Home" << std::endl;
-	}
+        // if (goToBlue) {
+        //   std::cout << "Go Home Go Home" << std::endl;
+        // }
 	
-	switch (currentState) {
-	  case TARGET_FOUND: {
-	    if  (elapsedSeconds == returnTime) goToBlue = true;
-	    
-	    // else if (front_us < front_us_threshold) currentState = TURN_RIGHT;
-	    
-	    else {
-		    float kp = 1.0f;
-		    float kd = 0.5f;
-		    float ex = ((float(img.cols))/2.0f - float(aimPoint.x));
-		    float ey = ((float(img.rows)) - float(aimPoint.y));
-		    float delt_o = delt;
-		    float delt_n = (   float(ex)   /   float(ey)   );
-
-		    delt = delt_n * kp - (delt_n - delt_o) * kd;
-		    if (delt >= 1.0) delt = 1.0;
-		    
-		    rightWheel = speed*(0.5f + delt * 0.2f);
-		    leftWheel = speed*(0.5f - delt * 0.2f);
-		    
-		    
-		    if (targetPoint.y > (img.rows *5) / 6) currentState = ARRIVAL;
+        switch (currentState) {
+          
+          case GO_TO_BLUE: {
+            std::cout << "State: GO_TO_BLUE" << std::endl;
+            if(!blueSeen){
+              currentState = FORWARD;
+              std::cout << "Blue target not found, continuing search." << std::endl;
+              break;
             }
-	    break;
-	  }
-	  
-	  case ARRIVAL: {
-	  	
-	  	std::cout << celebrationTime << std::endl;
-	  	 if (elapsedSeconds == returnTime) goToBlue = true; 	    
-	  	 
-	  	 if (celebrationTime <= 10) {
-	  	 	leftWheel = speed * 0.5f;
-	  	 	rightWheel = speed * -0.5f;
-	  	 	celebrationTime++;
-	  	 	std::cout << "left" << std::endl;
-	  	 }
-	  	 
-	  	 else if (celebrationTime <= 20) {
-	  	 	leftWheel = speed * -0.5f;
-	  	 	rightWheel = speed * 0.5f;
-	  	 	celebrationTime++;
-	  	 	std::cout << "right" << std::endl;
-	  	 }
-	  	 else {
-	  	 	celebrationTime = 0;
-	  	 	currentState = FORWARD;
-	  	 	std::cout << "forward" << std::endl;
-	  	 }
-	  	 
-	  	 goToBlue = false;
-	  	 
-	  	 break;
-	  }
-	
-	  case FORWARD: {
-	  	leftWheel = speed * 0.5f;
-	  	rightWheel = speed * 0.5f;
-	  	
-	  	if (elapsedSeconds == returnTime) goToBlue = true; 	    
-	  	
-	  	else if (front_us < front_us_threshold) currentState = TURN_RIGHT;
-	  	
-	  	else if (left_front < WALL_DIST) {currentState = TURN_RIGHT; std::cout << "Wall detected on left side" << std::endl;}
-	  	
-	  	else if (right_front < WALL_DIST) {currentState = TURN_LEFT; std::cout << "Wall detected on right side" << std::endl;}
-	  	
-	  	else if (greenSeen) currentState = TARGET_FOUND;
 
-	  	else {
-	  	 leftWheel = speed;
-	  	 rightWheel = speed;
-	  	}
-	  	
-	  	break;
-	  }
-	  
-	  case TURN_RIGHT: {
-	  	leftWheel = speed * 0.2f;
-	  	rightWheel = speed * -0.2f;
-	  	std::cout << "Turning Right" << std::endl;
-	  	
-	  	if (front_us > front_us_threshold) currentState = FORWARD;
-	  	break;
-	  }
-	  
-	  case TURN_LEFT: {
-	  	leftWheel = speed * -0.2f;
-	  	rightWheel = speed * 0.2f;
-	  	std::cout << "Turning Left" << std::endl;
-	  	
-	  	if (front_us > front_us_threshold) currentState = FORWARD;
-	  	break;
-	  }
-	  
-	  case GO_TO_BLUE: {
-	  	currentState = FORWARD;
-	  	break;
-	  }
-	  case STOP: {
-	  	leftWheel = 0.0f;
-	  	rightWheel = 0.0f;
-	  	std::cout << "Stopping" << std::endl;
-	  	break;
-	  }
-	 
-	}
-	
-	std::cout << "currentState = " << currentState << std::endl;
-	
-	// Send the steering and acceleration/deceleration commands.
+            float kp = 1.0f;
+            float kd = 0.5f;
+            float ex = ((float(img.cols))/2.0f - float(bluePoint.x));
+            float ey = ((float(img.rows)) - float(bluePoint.y));
+            float delt_o = delt;
+            float delt_n = (   float(ex)   /   float(ey)   );
+
+            delt = delt_n * kp - (delt_n - delt_o) * kd;
+            if (delt >= 1.0) delt = 1.0;
+            
+            rightWheel = speed*(0.5f + delt * 0.2f);
+            leftWheel = speed*(0.5f - delt * 0.2f);
+                  
+
+            if (front_us < front_us_threshold) {
+              currentState = TURN_RIGHT;
+              std::cout << "Wall detected by front ultrasonic sensor." << std::endl;
+            } else if (left_front < WALL_DIST) {
+              currentState = TURN_RIGHT;
+              std::cout << "Wall detected on left side." << std::endl;
+            } else if (right_front < WALL_DIST) {
+              currentState = TURN_LEFT;
+              std::cout << "Wall detected on right side." << std::endl;
+            }
+
+            if (bluePoint.y > (img.rows * 5) / 6) {
+              startTime = currentTime; // Reset start time when target is reached
+              currentState = ARRIVAL;
+              std::cout << "Target reached, celebrating." << std::endl;
+            } else {
+              std::cout << "Going to blue." << std::endl;
+            }
+            break;
+          }
+          case GO_TO_GREEN: {
+            std::cout << "State: GO_TO_GREEN" << std::endl;
+              if (elapsedSeconds >= returnTime) {
+                
+                currentState = GO_TO_BLUE; 
+                std::cout << "Going to blue." << std::endl;
+              
+              }
+            if (!greenSeen) {
+              currentState = FORWARD;
+              std::cout << "Green target not found, continuing search." << std::endl;
+              break;
+            }
+            float kp = 1.0f;
+            float kd = 0.5f;
+            float ex = ((float(img.cols))/2.0f - float(greenPoint.x));
+            float ey = ((float(img.rows)) - float(greenPoint.y));
+            float delt_o = delt;
+            float delt_n = (   float(ex)   /   float(ey)   );
+
+            delt = delt_n * kp - (delt_n - delt_o) * kd;
+            if (delt >= 1.0) delt = 1.0;
+            
+            rightWheel = speed*(0.5f + delt * 0.2f);
+            leftWheel = speed*(0.5f - delt * 0.2f);
+                  
+            if (front_us < front_us_threshold) {
+              currentState = TURN_RIGHT;
+              std::cout << "Wall detected by front ultrasonic sensor." << std::endl;
+            } else if (left_front < WALL_DIST) {
+              currentState = TURN_RIGHT;
+              std::cout << "Wall detected on left side." << std::endl;
+            } else if (right_front < WALL_DIST) {
+              currentState = TURN_LEFT;
+              std::cout << "Wall detected on right side." << std::endl;
+            }
+            // Check if the green target is reached
+          
+              
+              if (greenPoint.y > (img.rows *5) / 6) {
+                currentState = ARRIVAL;
+                std::cout << "Target reached, celebrating." << std::endl;
+              }
+         
+            break;
+          }
+
+
+          
+          case ARRIVAL: {
+             std::cout << "State: ARRIVAL" << std::endl;
+            std::cout << celebrationTime << std::endl;
+            std::cout << "Celebrating!" << std::endl;
+            if (celebrationTime <= 10) {
+              leftWheel = speed * 0.5f;
+              rightWheel = speed * -0.5f;
+              celebrationTime++;
+              std::cout << "left" << std::endl;
+              std::cout << "Celebrating!" << std::endl;
+            }
+            
+            else if (celebrationTime <= 20) {
+              leftWheel = speed * -0.5f;
+              rightWheel = speed * 0.5f;
+              celebrationTime++;
+              std::cout << "right" << std::endl;
+              std::cout << "Celebrating!" << std::endl;
+            }
+            else {
+              celebrationTime = 0;
+              currentState = FORWARD;
+              std::cout << "Going Forward" << std::endl;
+            }
+            break;
+          }
+
+          case FORWARD: {
+              std::cout << "State: FORWARD" << std::endl;
+
+              // Default forward movement
+              leftWheel = speed * 0.5f;
+              rightWheel = speed * 0.5f;
+              
+              if(forward_time > 10) {
+                  currentState = TURN_AROUND;
+                  forward_time = 0;
+                  std::cout << "Turning around after 10 seconds." << std::endl;
+                  break;
+              }
+              forward_time++;
+
+              // Obstacle avoidance
+              if (front_us < front_us_threshold) {
+                  currentState = TURN_RIGHT;
+                  break;
+              }
+              if (left_front < WALL_DIST) {
+                  currentState = TURN_RIGHT;
+                  std::cout << "Obstacle on left." << std::endl;
+                  break;
+              }
+              if (right_front < WALL_DIST) {
+                  currentState = TURN_LEFT;
+                  std::cout << "Obstacle on right." << std::endl;
+                  break;
+              }
+
+              // Time check for returning to base
+              if (elapsedSeconds >= returnTime) {
+                  currentState = GO_TO_BLUE;
+                  std::cout << "Time threshold reached. Returning to base." << std::endl;
+                  break;
+              }
+
+              // Green target detected
+              if (greenSeen) {
+                  currentState = GO_TO_GREEN;
+                  std::cout << "Green target seen. Switching to GO_TO_GREEN." << std::endl;
+                  break;
+              }
+
+              break; // Stay in FORWARD otherwise
+          }
+          case TURN_AROUND: {
+            std::cout << "State: TURN_AROUND" << std::endl;
+            if (turn_time < 10){
+            leftWheel = speed * -0.25f;
+            rightWheel = speed * 0.25f;
+            std::cout << "Turning Around" << std::endl;
+            } else if(blueSeen && elapsedSeconds >= returnTime) {
+              currentState = GO_TO_BLUE;
+              std::cout << "Turning Around Done, Going to Blue" << std::endl;
+              turn_time = 0;
+              break;
+
+
+            } else if(greenSeen && elapsedSeconds < returnTime) {
+              currentState = GO_TO_GREEN;
+              std::cout << "Turning Around Done, Going to Green" << std::endl;
+              turn_time = 0;
+              break;
+
+            }else {
+              turn_time = 0;
+              currentState = FORWARD;
+              std::cout << "Turning Around Done" << std::endl;
+              break;
+            }
+            turn_time++;
+            break;
+          }
+
+          
+          case TURN_RIGHT: {
+            std::cout << "State: TURN_RIGHT" << std::endl;
+            leftWheel = speed * 0.2f;
+            rightWheel = speed * -0.2f;
+            //std::cout << "Turning Right" << std::endl;
+
+            if (front_us > front_us_threshold && elapsedSeconds >= returnTime) {
+              currentState = GO_TO_BLUE;
+              std::cout << "Turning Right Done, Going to Blue" << std::endl;
+            }
+            else if (front_us > front_us_threshold && elapsedSeconds < returnTime) {
+              currentState = GO_TO_GREEN;
+              std::cout << "Turning Right Done, Going to Green" << std::endl;
+            }
+            else if (front_us > front_us_threshold) {
+              currentState = FORWARD;
+              std::cout << "Turning Right Done, Going Forward" << std::endl;
+            }
+            break;
+          }
+          
+          case TURN_LEFT: {
+            std::cout << "State: TURN_LEFT" << std::endl;
+            leftWheel = speed * -0.2f;
+            rightWheel = speed * 0.2f;
+            //std::cout << "Turning Left" << std::endl;
+            
+            
+            if (front_us > front_us_threshold && elapsedSeconds >= returnTime) {
+              currentState = GO_TO_BLUE;
+              std::cout << "Turning Right Done, Going to Blue" << std::endl;
+            }
+            else if (front_us > front_us_threshold && elapsedSeconds < returnTime) {
+              currentState = GO_TO_GREEN;
+              std::cout << "Turning Right Done, Going to Green" << std::endl;
+            }
+            else if (front_us > front_us_threshold) {
+              currentState = FORWARD;
+              std::cout << "Turning Right Done, Going Forward" << std::endl;
+            }
+            break;
+            break;
+          }
+          case STOP: {
+            leftWheel = 0.0f;
+            rightWheel = 0.0f;
+            std::cout << "Stopping" << std::endl;
+            break;
+          }
+        
+        }
+        
+        std::cout << "currentState = " << currentState << std::endl;
+        
+        // Send the steering and acceleration/deceleration commands.
         
         leftPedal.position(leftWheel);
         rightPedal.position(rightWheel);
